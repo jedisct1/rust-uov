@@ -1,5 +1,8 @@
 //! UOV (Unbalanced Oil and Vinegar) signatures, classic variant.
 
+#[allow(dead_code)]
+mod gf;
+
 const SEED_LEN: usize = 32;
 const SALT_LEN: usize = 16;
 
