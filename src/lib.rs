@@ -1,5 +1,7 @@
 //! UOV (Unbalanced Oil and Vinegar) signatures, classic variant.
 
+use std::fmt;
+
 #[allow(dead_code)]
 mod gf;
 
@@ -23,6 +25,35 @@ pub static UOV_III: Params = Params { name: "OV(256,193,72)-classic", bits: 8, n
 /// NIST level 5, with GF(256).
 pub static UOV_V: Params = Params { name: "OV(256,259,96)-classic", bits: 8, n: 259, m: 96 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidLength,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Error::InvalidLength => "key or signature has the wrong length for this parameter set",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Encoded like in pqov.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PublicKey {
+    params: &'static Params,
+    bytes: Vec<u8>,
+}
+
+/// Encoded like the expanded keys of pqov.
+#[derive(Clone)]
+pub struct SecretKey {
+    params: &'static Params,
+    bytes: Vec<u8>,
+}
+
 impl Params {
     pub const fn public_key_len(&self) -> usize {
         self.m * self.bits / 8 * (self.n * (self.n + 1) / 2)
@@ -35,5 +66,39 @@ impl Params {
 
     pub const fn signature_len(&self) -> usize {
         self.n * self.bits / 8 + SALT_LEN
+    }
+}
+
+impl PublicKey {
+    pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() != params.public_key_len() {
+            return Err(Error::InvalidLength);
+        }
+        Ok(Self { params, bytes: bytes.to_vec() })
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn params(&self) -> &'static Params {
+        self.params
+    }
+}
+
+impl SecretKey {
+    pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() != params.secret_key_len() {
+            return Err(Error::InvalidLength);
+        }
+        Ok(Self { params, bytes: bytes.to_vec() })
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn params(&self) -> &'static Params {
+        self.params
     }
 }
