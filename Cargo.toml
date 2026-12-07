@@ -2,3 +2,8 @@
 name = "uov-signatures"
 version = "0.1.0"
 edition = "2024"
+
+[dependencies]
+aes = "0.9.4"
+rand_core = "0.10.1"
+shake = "0.1.0"
