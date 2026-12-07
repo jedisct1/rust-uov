@@ -7,6 +7,7 @@ use rand_core::CryptoRng;
 use shake::Shake256;
 use shake::digest::{ExtendableOutput, Update};
 use std::fmt;
+use std::ops::Range;
 
 mod gf;
 
@@ -34,12 +35,14 @@ pub static UOV_V: Params = Params { name: "OV(256,259,96)-classic", bits: 8, n: 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     InvalidLength,
+    InvalidSignature,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Error::InvalidLength => "key or signature has the wrong length for this parameter set",
+            Error::InvalidSignature => "signature doesn't match the message and public key",
         })
     }
 }
@@ -138,6 +141,23 @@ impl Params {
     }
 }
 
+/// `out += x^T * P * x`, with the entries of P in the same order as `rows`.
+fn add_quadratic_map(
+    x: &Multipliers,
+    n: usize,
+    mut entries: &[u8],
+    rows: impl Iterator<Item = (usize, Range<usize>)>,
+    out: &mut [u8],
+) {
+    let mb = out.len();
+    let mut px = vec![0; n * mb];
+    for (i, columns) in rows {
+        let row = entries.split_off(..columns.len() * mb).unwrap();
+        x.mul_add(columns.start, columns.len(), row, &mut px[i * mb..][..mb], mb);
+    }
+    x.mul_add(0, n, &px, out, mb);
+}
+
 impl PublicKey {
     pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != params.public_key_len() {
@@ -152,6 +172,24 @@ impl PublicKey {
 
     pub fn params(&self) -> &'static Params {
         self.params
+    }
+
+    pub fn verify(&self, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
+        let p = self.params;
+        if sig.len() != p.signature_len() {
+            return Err(Error::InvalidLength);
+        }
+        let (v, n, mb) = (p.n - p.m, p.n, p.m * p.bits / 8);
+        let (w, salt) = sig.split_at(n * p.bits / 8);
+        let w = Multipliers::new(Backend::available(p.bits).next().unwrap(), w);
+
+        // P1, P2 and P3
+        let rows = (0..v).map(|i| (i, i..v)).chain((0..v).map(|i| (i, v..n)));
+        let rows = rows.chain((v..n).map(|i| (i, i..n)));
+        let mut y = vec![0; mb];
+        add_quadratic_map(&w, n, &self.bytes, rows, &mut y);
+        let digest = Shake256::default().chain(msg).chain(salt).finalize_boxed(mb);
+        if ct_codecs::verify(&y, &digest) { Ok(()) } else { Err(Error::InvalidSignature) }
     }
 }
 
