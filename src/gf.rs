@@ -2,6 +2,8 @@
 
 use core::hint::black_box;
 
+mod solve;
+
 /// Field elements, in the format that the backend multiplies by.
 pub struct Multipliers {
     backend: Backend,
@@ -40,6 +42,9 @@ pub struct Backend {
     multiplier_len: usize,
     prepare: fn(elems: &[u8], out: &mut [u8]),
     mul_add: fn(a: &[u8], stride: usize, b: &[u8], c: &mut [u8], row_len: usize),
+    /// The rows of `l` are the columns of the matrix, then the right-hand side.
+    #[allow(dead_code)]
+    pub solve: fn(l: &mut [u8], row_len: usize) -> Option<Vec<u8>>,
 }
 
 macro_rules! backend {
@@ -51,6 +56,7 @@ macro_rules! backend {
             mul_add: |a, stride, b, c, row_len| unsafe {
                 <$arithmetic as Arithmetic>::mul_add(a, stride, b, c, row_len)
             },
+            solve: |l, row_len| unsafe { solve::solve::<$arithmetic>(l, row_len) },
         }
     };
 }
@@ -77,6 +83,12 @@ const fn mask(t: u64, i: usize, bits: usize) -> u64 {
     (top << 1).wrapping_sub(top >> (bits - 1))
 }
 
+/// Returns the top bit of every element that isn't 0.
+const fn nonzero(t: u64, bits: usize) -> u64 {
+    let top = TOP_BITS[bits / 8];
+    (((t & !top) + !top) | t) & top
+}
+
 /// Copies the only nonzero element to all the others.
 #[inline(always)]
 fn spread(word: u64, bits: usize) -> u64 {
@@ -86,6 +98,16 @@ fn spread(word: u64, bits: usize) -> u64 {
 const fn double(t: u64, bits: usize) -> u64 {
     let poly = if bits == 4 { 0x3333_3333_3333_3333 } else { 0x1b1b_1b1b_1b1b_1b1b };
     ((t & !TOP_BITS[bits / 8]) << 1) ^ (mask(t, bits - 1, bits) & poly)
+}
+
+const fn multiply(x: u64, y: u64, bits: usize) -> u64 {
+    let (mut t, mut r, mut i) = (x, 0, 0);
+    while i < bits {
+        r ^= t & mask(y, i, bits);
+        t = double(t, bits);
+        i += 1;
+    }
+    r
 }
 
 /// A multiplier is `a`, `a * x`, `a * x^2`..., each repeated over a word.
@@ -121,6 +143,42 @@ impl<const BITS: usize> Arithmetic for Portable<BITS> {
                     let x = black_box(b_tail.iter().rev().fold(0, |x, &b| (x << 8) | u64::from(b)));
                     c_tail.iter_mut().zip(mul(x).to_le_bytes()).for_each(|(c, r)| *c ^= r);
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::Rng;
+
+    #[test]
+    fn solves_systems() {
+        let rng = &mut rand::rng();
+        for (bits, row_len) in [(4, 32), (4, 33), (8, 32), (8, 45), (8, 72), (8, 96)] {
+            let unknowns = row_len * 8 / bits;
+            for backend in Backend::available(bits) {
+                let mut solved = 0;
+                for round in 0..64 {
+                    let mut l = vec![0; (unknowns + 1) * row_len];
+                    rng.fill_bytes(&mut l);
+                    let singular = round % 8 == 7;
+                    if singular {
+                        l.copy_within(..row_len, 5 * row_len);
+                    }
+                    if round % 2 == 0 {
+                        (0..3).for_each(|i| l[i * row_len] = 0); // the first pivot is 0
+                    }
+                    let mut expected = l.clone();
+                    let Some(x) = (backend.solve)(&mut l, row_len) else { continue };
+                    assert!(!singular);
+                    let (matrix, right) = expected.split_at_mut(unknowns * row_len);
+                    Multipliers::new(backend, &x).mul_add(0, 0, matrix, right, row_len);
+                    assert!(right.iter().all(|&x| x == 0));
+                    solved += 1;
+                }
+                assert!(solved > 20, "{bits} bits, {row_len}: {solved}");
             }
         }
     }
