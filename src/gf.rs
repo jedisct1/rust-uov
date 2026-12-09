@@ -43,7 +43,6 @@ pub struct Backend {
     prepare: fn(elems: &[u8], out: &mut [u8]),
     mul_add: fn(a: &[u8], stride: usize, b: &[u8], c: &mut [u8], row_len: usize),
     /// The rows of `l` are the columns of the matrix, then the right-hand side.
-    #[allow(dead_code)]
     pub solve: fn(l: &mut [u8], row_len: usize) -> Option<Vec<u8>>,
 }
 

@@ -36,6 +36,7 @@ pub static UOV_V: Params = Params { name: "OV(256,259,96)-classic", bits: 8, n: 
 pub enum Error {
     InvalidLength,
     InvalidSignature,
+    SigningFailed,
 }
 
 impl fmt::Display for Error {
@@ -43,6 +44,9 @@ impl fmt::Display for Error {
         f.write_str(match self {
             Error::InvalidLength => "key or signature has the wrong length for this parameter set",
             Error::InvalidSignature => "signature doesn't match the message and public key",
+            Error::SigningFailed => {
+                "no invertible system after 255 vinegar attempts, so the secret key is probably corrupted"
+            }
         })
     }
 }
@@ -207,5 +211,71 @@ impl SecretKey {
 
     pub fn params(&self) -> &'static Params {
         self.params
+    }
+
+    pub fn sign(&self, msg: &[u8], rng: &mut (impl CryptoRng + ?Sized)) -> Result<Vec<u8>, Error> {
+        let p = self.params;
+        let (v, o, mb) = (p.n - p.m, p.m, p.m * p.bits / 8);
+        let vb = v * p.bits / 8;
+        let backend = Backend::available(p.bits).next().unwrap();
+        let (seed, rest) = self.bytes.split_at(SEED_LEN);
+        let (o_bytes, rest) = rest.split_at(vb * o);
+        let (p1, s) = rest.split_at(mb * (v * (v + 1) / 2));
+        let mut salt = [0; SALT_LEN];
+        rng.fill_bytes(&mut salt);
+
+        let h = Shake256::default().chain(msg).chain(salt);
+        let y = h.clone().finalize_boxed(mb);
+        let h = h.chain(seed);
+
+        for ctr in 0..u8::MAX {
+            let mut vinegar_bytes = h.clone().chain([ctr]).finalize_boxed(vb);
+            let vinegar = Multipliers::new(backend, &vinegar_bytes);
+
+            // L * x = y - v^T * P1 * v, where L = v^T * S
+            let mut l = vec![0; (o + 1) * mb];
+            let (l_only, rhs) = l.split_at_mut(o * mb);
+            vinegar.mul_add(0, v, s, l_only, o * mb);
+            rhs.copy_from_slice(&y);
+            add_quadratic_map(&vinegar, v, p1, (0..v).map(|i| (i, i..v)), rhs);
+            let Some(x) = (backend.solve)(&mut l, mb) else { continue };
+
+            Multipliers::new(backend, &x).mul_add(0, o, o_bytes, &mut vinegar_bytes, vb);
+            return Ok([&vinegar_bytes[..], &x, &salt].concat());
+        }
+        Err(Error::SigningFailed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error::*, *};
+
+    #[test]
+    fn sign_and_verify() {
+        let rng = &mut rand::rng();
+        for p in [&UOV_IS, &UOV_IP, &UOV_III, &UOV_V] {
+            let (pk, sk) = p.keypair(rng);
+            let pk = PublicKey::from_bytes(p, pk.as_bytes()).unwrap();
+            let sk = SecretKey::from_bytes(p, sk.as_bytes()).unwrap();
+            assert_eq!(pk.verify(b"", &sk.sign(b"", rng).unwrap()), Ok(()));
+            let sig = sk.sign(b"message", rng).unwrap();
+            assert_eq!(pk.verify(b"message", &sig), Ok(()));
+            assert_eq!(pk.verify(b"massage", &sig), Err(InvalidSignature));
+
+            for i in [0, sig.len() - 1] {
+                let mut sig = sig.clone();
+                sig[i] ^= 1;
+                assert_eq!(pk.verify(b"message", &sig), Err(InvalidSignature));
+            }
+            let zeros = vec![0; p.secret_key_len()];
+            for resize in [|b: &[u8]| b[1..].to_vec(), |b: &[u8]| [b, &[0]].concat()] {
+                assert_eq!(pk.verify(b"message", &resize(&sig)), Err(InvalidLength));
+                assert_eq!(PublicKey::from_bytes(p, &resize(pk.as_bytes())), Err(InvalidLength));
+                assert_eq!(SecretKey::from_bytes(p, &resize(&zeros)).err(), Some(InvalidLength));
+            }
+            let zero = SecretKey::from_bytes(p, &zeros).unwrap(); // always singular
+            assert_eq!(zero.sign(b"message", rng), Err(SigningFailed));
+        }
     }
 }
