@@ -2,6 +2,10 @@
 
 use core::hint::black_box;
 
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod neon;
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod simd;
 mod solve;
 
 /// Field elements, in the format that the backend multiplies by.
@@ -46,25 +50,38 @@ pub struct Backend {
     pub solve: fn(l: &mut [u8], row_len: usize) -> Option<Vec<u8>>,
 }
 
+/// The CPU must support the features.
 macro_rules! backend {
-    ($arithmetic:ty) => {
+    ($arithmetic:ty $(, $features:literal)?) => {{
+        $(#[target_feature(enable = $features)])?
+        unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
+            unsafe { <$arithmetic as Arithmetic>::prepare(elems, out) }
+        }
+        $(#[target_feature(enable = $features)])?
+        unsafe fn mul_add(a: &[u8], stride: usize, b: &[u8], c: &mut [u8], row_len: usize) {
+            unsafe { <$arithmetic as Arithmetic>::mul_add(a, stride, b, c, row_len) }
+        }
+        $(#[target_feature(enable = $features)])?
+        unsafe fn solve(l: &mut [u8], row_len: usize) -> Option<Vec<u8>> {
+            unsafe { solve::solve::<$arithmetic>(l, row_len) }
+        }
         Backend {
             bits: <$arithmetic as Arithmetic>::BITS,
             multiplier_len: <$arithmetic as Arithmetic>::MULTIPLIER_LEN,
-            prepare: |elems, out| unsafe { <$arithmetic as Arithmetic>::prepare(elems, out) },
-            mul_add: |a, stride, b, c, row_len| unsafe {
-                <$arithmetic as Arithmetic>::mul_add(a, stride, b, c, row_len)
-            },
-            solve: |l, row_len| unsafe { solve::solve::<$arithmetic>(l, row_len) },
+            prepare: |elems, out| unsafe { prepare(elems, out) },
+            mul_add: |a, stride, b, c, row_len| unsafe { mul_add(a, stride, b, c, row_len) },
+            solve: |l, row_len| unsafe { solve(l, row_len) },
         }
-    };
+    }};
 }
 
 impl Backend {
     /// Fastest first.
     pub fn available(bits: usize) -> impl Iterator<Item = Self> {
-        let portable = if bits == 4 { backend!(Portable<4>) } else { backend!(Portable<8>) };
-        core::iter::once(portable)
+        let backends = core::iter::empty();
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        let backends = backends.chain((bits == 8).then(|| backend!(neon::Gf256, "neon")));
+        backends.chain([if bits == 4 { backend!(Portable<4>) } else { backend!(Portable<8>) }])
     }
 }
 
@@ -178,6 +195,27 @@ mod tests {
                     solved += 1;
                 }
                 assert!(solved > 20, "{bits} bits, {row_len}: {solved}");
+            }
+        }
+    }
+
+    #[test]
+    fn all_backends_agree() {
+        let rng = &mut rand::rng();
+        let (rows, stride, first) = (11, 9, 2);
+        for bits in [4, 8] {
+            for (row_len, inner) in (32..300).flat_map(|len| [0, 1, 6, 7].map(|inner| (len, inner)))
+            {
+                let [mut a, mut b, mut c] =
+                    [rows * stride, inner * row_len, rows * row_len].map(|len| vec![0; len]);
+                [&mut a, &mut b, &mut c].into_iter().for_each(|bytes| rng.fill_bytes(bytes));
+                let mut results = Backend::available(bits).map(|backend| {
+                    let mut c = c.clone();
+                    Multipliers::new(backend, &a).mul_add(first, stride, &b, &mut c, row_len);
+                    c
+                });
+                let expected = results.next().unwrap();
+                assert!(results.all(|c| c == expected), "{bits} bits, {inner} x {row_len}");
             }
         }
     }

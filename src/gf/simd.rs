@@ -1,0 +1,100 @@
+use core::mem::zeroed;
+
+pub trait Simd {
+    const BITS: usize;
+    const MULTIPLIER_LEN: usize;
+    const WIDTH: usize = size_of::<Self::Reduced>();
+    type Vector: Copy;
+    type Multiplier: Copy;
+    type Sum: Copy; // starts as all zeros
+    type Reduced: Copy;
+
+    unsafe fn prepare(elems: &[u8], out: &mut [u8]);
+    unsafe fn load(p: *const u8) -> Self::Vector;
+    unsafe fn load_multiplier(p: *const u8) -> Self::Multiplier;
+    unsafe fn mul_add(sum: Self::Sum, v: Self::Vector, a: Self::Multiplier) -> Self::Sum;
+    unsafe fn reduce_add(sum: Self::Sum, p: *const u8) -> Self::Reduced;
+}
+
+impl<S: Simd> super::Arithmetic for S {
+    const BITS: usize = S::BITS;
+    const MULTIPLIER_LEN: usize = S::MULTIPLIER_LEN;
+
+    #[inline(always)]
+    unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
+        unsafe { S::prepare(elems, out) }
+    }
+
+    #[inline(always)]
+    unsafe fn mul_add(a: &[u8], stride: usize, b: &[u8], c: &mut [u8], row_len: usize) {
+        let (inner, rows) = (b.len() / row_len, c.len() / row_len);
+        assert!(row_len >= S::WIDTH);
+        let last_row = rows.saturating_sub(1).saturating_mul(stride);
+        assert!(rows == 0 || a.len() >= last_row.saturating_add(inner * S::MULTIPLIER_LEN));
+        let (a, b, c) = (a.as_ptr(), b.as_ptr(), c.as_mut_ptr());
+        let p = Product { a, stride, b, inner, c, rows, row_len };
+        let mut pos = 0;
+        while pos < row_len {
+            // The last two vectors can overlap, so they have to be in the same call.
+            let vectors = match (row_len - pos).div_ceil(S::WIDTH) {
+                7 => 4,
+                n => n.min(6),
+            };
+            unsafe {
+                match vectors {
+                    1 => columns::<S, 1>(p, pos),
+                    2 => columns::<S, 2>(p, pos),
+                    3 => columns::<S, 3>(p, pos),
+                    4 => columns::<S, 4>(p, pos),
+                    5 => columns::<S, 5>(p, pos),
+                    _ => columns::<S, 6>(p, pos),
+                }
+            }
+            pos += vectors * S::WIDTH;
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Product {
+    a: *const u8,
+    stride: usize,
+    b: *const u8,
+    inner: usize,
+    c: *mut u8,
+    rows: usize,
+    row_len: usize,
+}
+
+/// Updates N vectors of every row of C.
+#[inline(always)]
+#[allow(clippy::needless_range_loop)]
+unsafe fn columns<S: Simd, const N: usize>(p: Product, pos: usize) {
+    let last = (pos + (N - 1) * S::WIDTH).min(p.row_len - S::WIDTH);
+    // Constant offsets are faster, but the last vector has to stay within the row.
+    let at = |n: usize, row: *const u8| {
+        if n + 1 < N { row.wrapping_add(pos + n * S::WIDTH) } else { row.wrapping_add(last) }
+    };
+    for r in 0..p.rows {
+        unsafe {
+            let a = p.a.add(r * p.stride);
+            let c = p.c.add(r * p.row_len);
+            let mut sums = [zeroed::<S::Sum>(); N];
+            for k in 0..p.inner {
+                let b = p.b.add(k * p.row_len);
+                let a = S::load_multiplier(a.add(k * S::MULTIPLIER_LEN));
+                for n in 0..N {
+                    sums[n] = S::mul_add(sums[n], S::load(at(n, b)), a);
+                }
+            }
+            // Vectors can overlap, so read them all first.
+            let mut results = [zeroed::<S::Reduced>(); N];
+            for n in 0..N {
+                results[n] = S::reduce_add(sums[n], at(n, c));
+            }
+            for n in 0..N {
+                at(n, c).cast_mut().cast::<S::Reduced>().write_unaligned(results[n]);
+            }
+        }
+    }
+}
