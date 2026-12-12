@@ -42,12 +42,12 @@ impl<S: Simd> super::Arithmetic for S {
             };
             unsafe {
                 match vectors {
-                    1 => columns::<S, 1>(p, pos),
-                    2 => columns::<S, 2>(p, pos),
-                    3 => columns::<S, 3>(p, pos),
-                    4 => columns::<S, 4>(p, pos),
-                    5 => columns::<S, 5>(p, pos),
-                    _ => columns::<S, 6>(p, pos),
+                    1 => columns::<S, 1, 4>(p, pos),
+                    2 => columns::<S, 2, 4>(p, pos),
+                    3 => columns::<S, 3, 3>(p, pos),
+                    4 => columns::<S, 4, 1>(p, pos),
+                    5 => columns::<S, 5, 1>(p, pos),
+                    _ => columns::<S, 6, 1>(p, pos),
                 }
             }
             pos += vectors * S::WIDTH;
@@ -66,31 +66,65 @@ struct Product {
     row_len: usize,
 }
 
-/// Updates N vectors of every row of C.
+/// Updates N vectors of every row of C, R rows at a time.
+#[inline(always)]
+unsafe fn columns<S: Simd, const N: usize, const R: usize>(p: Product, pos: usize) {
+    let last = (pos + (N - 1) * S::WIDTH).min(p.row_len - S::WIDTH);
+    let mut r = 0;
+    while r + R <= p.rows {
+        unsafe { block::<S, N, R>(p, r, pos, last) };
+        r += R;
+    }
+    while r < p.rows {
+        unsafe { block::<S, N, 1>(p, r, pos, last) };
+        r += 1;
+    }
+}
+
 #[inline(always)]
 #[allow(clippy::needless_range_loop)]
-unsafe fn columns<S: Simd, const N: usize>(p: Product, pos: usize) {
-    let last = (pos + (N - 1) * S::WIDTH).min(p.row_len - S::WIDTH);
+unsafe fn block<S: Simd, const N: usize, const R: usize>(
+    p: Product,
+    first_row: usize,
+    pos: usize,
+    last: usize,
+) {
     // Constant offsets are faster, but the last vector has to stay within the row.
     let at = |n: usize, row: *const u8| {
         if n + 1 < N { row.wrapping_add(pos + n * S::WIDTH) } else { row.wrapping_add(last) }
     };
-    for r in 0..p.rows {
-        unsafe {
-            let a = p.a.add(r * p.stride);
-            let c = p.c.add(r * p.row_len);
-            let mut sums = [zeroed::<S::Sum>(); N];
-            for k in 0..p.inner {
-                let b = p.b.add(k * p.row_len);
-                let a = S::load_multiplier(a.add(k * S::MULTIPLIER_LEN));
+    unsafe {
+        let a = p.a.add(first_row * p.stride);
+        let c = p.c.add(first_row * p.row_len);
+        let mut sums = [[zeroed::<S::Sum>(); N]; R];
+        for k in 0..p.inner {
+            let b = p.b.add(k * p.row_len);
+            let a = a.add(k * S::MULTIPLIER_LEN);
+            if R == 1 {
+                // Loading the whole row first would need more registers.
+                let a = S::load_multiplier(a);
                 for n in 0..N {
-                    sums[n] = S::mul_add(sums[n], S::load(at(n, b)), a);
+                    sums[0][n] = S::mul_add(sums[0][n], S::load(at(n, b)), a);
+                }
+            } else {
+                let mut row = [S::load(at(0, b)); N];
+                for n in 1..N {
+                    row[n] = S::load(at(n, b));
+                }
+                for r in 0..R {
+                    let a = S::load_multiplier(a.add(r * p.stride));
+                    for n in 0..N {
+                        sums[r][n] = S::mul_add(sums[r][n], row[n], a);
+                    }
                 }
             }
+        }
+        for r in 0..R {
+            let c = c.add(r * p.row_len);
             // Vectors can overlap, so read them all first.
             let mut results = [zeroed::<S::Reduced>(); N];
             for n in 0..N {
-                results[n] = S::reduce_add(sums[n], at(n, c));
+                results[n] = S::reduce_add(sums[r][n], at(n, c));
             }
             for n in 0..N {
                 at(n, c).cast_mut().cast::<S::Reduced>().write_unaligned(results[n]);
