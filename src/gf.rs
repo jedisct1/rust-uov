@@ -80,7 +80,11 @@ impl Backend {
     pub fn available(bits: usize) -> impl Iterator<Item = Self> {
         let backends = core::iter::empty();
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
-        let backends = backends.chain((bits == 8).then(|| backend!(neon::Gf256, "neon")));
+        let backends = backends.chain([if bits == 4 {
+            backend!(neon::Gf16, "neon")
+        } else {
+            backend!(neon::Gf256, "neon")
+        }]);
         backends.chain([if bits == 4 { backend!(Portable<4>) } else { backend!(Portable<8>) }])
     }
 }
