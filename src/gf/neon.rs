@@ -37,6 +37,11 @@ impl Simd for Gf256 {
     }
 
     #[inline(always)]
+    unsafe fn add(x: Self::Sum, y: Self::Sum) -> Self::Sum {
+        unsafe { [veorq_u8(x[0], y[0]), veorq_u8(x[1], y[1])] }
+    }
+
+    #[inline(always)]
     unsafe fn reduce_add([lo, hi]: Self::Sum, p: *const u8) -> uint8x16_t {
         unsafe {
             // x^8 = 0x1b, and h * 0x1b overflows by h >> 4 and h >> 5.
@@ -89,6 +94,11 @@ impl Simd for Gf16 {
     #[inline(always)]
     unsafe fn mul_add(sum: Self::Sum, v: [uint8x16_t; 2], a: uint8x16_t) -> Self::Sum {
         unsafe { [veorq_u8(sum[0], vqtbl1q_u8(a, v[0])), veorq_u8(sum[1], vqtbl1q_u8(a, v[1]))] }
+    }
+
+    #[inline(always)]
+    unsafe fn add(x: Self::Sum, y: Self::Sum) -> Self::Sum {
+        unsafe { [veorq_u8(x[0], y[0]), veorq_u8(x[1], y[1])] }
     }
 
     #[inline(always)]

@@ -13,6 +13,7 @@ pub trait Simd {
     unsafe fn load(p: *const u8) -> Self::Vector;
     unsafe fn load_multiplier(p: *const u8) -> Self::Multiplier;
     unsafe fn mul_add(sum: Self::Sum, v: Self::Vector, a: Self::Multiplier) -> Self::Sum;
+    unsafe fn add(x: Self::Sum, y: Self::Sum) -> Self::Sum;
     unsafe fn reduce_add(sum: Self::Sum, p: *const u8) -> Self::Reduced;
 }
 
@@ -42,12 +43,12 @@ impl<S: Simd> super::Arithmetic for S {
             };
             unsafe {
                 match vectors {
-                    1 => columns::<S, 1, 4>(p, pos),
-                    2 => columns::<S, 2, 4>(p, pos),
-                    3 => columns::<S, 3, 3>(p, pos),
-                    4 => columns::<S, 4, 1>(p, pos),
-                    5 => columns::<S, 5, 1>(p, pos),
-                    _ => columns::<S, 6, 1>(p, pos),
+                    1 => columns::<S, 1, 4, 2>(p, pos),
+                    2 => columns::<S, 2, 4, 2>(p, pos),
+                    3 => columns::<S, 3, 3, 2>(p, pos),
+                    4 => columns::<S, 4, 1, 2>(p, pos),
+                    5 => columns::<S, 5, 1, 2>(p, pos),
+                    _ => columns::<S, 6, 1, 1>(p, pos),
                 }
             }
             pos += vectors * S::WIDTH;
@@ -67,23 +68,24 @@ struct Product {
 }
 
 /// Updates N vectors of every row of C, R rows at a time.
+/// The remaining rows split their sums in P, or the CPU would mostly wait for the previous addition.
 #[inline(always)]
-unsafe fn columns<S: Simd, const N: usize, const R: usize>(p: Product, pos: usize) {
+unsafe fn columns<S: Simd, const N: usize, const R: usize, const P: usize>(p: Product, pos: usize) {
     let last = (pos + (N - 1) * S::WIDTH).min(p.row_len - S::WIDTH);
     let mut r = 0;
     while r + R <= p.rows {
-        unsafe { block::<S, N, R>(p, r, pos, last) };
+        unsafe { block::<S, N, R, 1>(p, r, pos, last) };
         r += R;
     }
     while r < p.rows {
-        unsafe { block::<S, N, 1>(p, r, pos, last) };
+        unsafe { block::<S, N, 1, P>(p, r, pos, last) };
         r += 1;
     }
 }
 
 #[inline(always)]
 #[allow(clippy::needless_range_loop)]
-unsafe fn block<S: Simd, const N: usize, const R: usize>(
+unsafe fn block<S: Simd, const N: usize, const R: usize, const P: usize>(
     p: Product,
     first_row: usize,
     pos: usize,
@@ -96,35 +98,53 @@ unsafe fn block<S: Simd, const N: usize, const R: usize>(
     unsafe {
         let a = p.a.add(first_row * p.stride);
         let c = p.c.add(first_row * p.row_len);
-        let mut sums = [[zeroed::<S::Sum>(); N]; R];
-        for k in 0..p.inner {
-            let b = p.b.add(k * p.row_len);
-            let a = a.add(k * S::MULTIPLIER_LEN);
-            if R == 1 {
-                // Loading the whole row first would need more registers.
-                let a = S::load_multiplier(a);
-                for n in 0..N {
-                    sums[0][n] = S::mul_add(sums[0][n], S::load(at(n, b)), a);
-                }
-            } else {
-                let mut row = [S::load(at(0, b)); N];
-                for n in 1..N {
-                    row[n] = S::load(at(n, b));
-                }
-                for r in 0..R {
-                    let a = S::load_multiplier(a.add(r * p.stride));
+        let mut sums = [[[zeroed::<S::Sum>(); N]; R]; P];
+        macro_rules! add_products {
+            ($k:expr, $part:expr) => {
+                let b = p.b.add($k * p.row_len);
+                let a = a.add($k * S::MULTIPLIER_LEN);
+                if R == 1 {
+                    // Loading the whole row first would need more registers.
+                    let a = S::load_multiplier(a);
                     for n in 0..N {
-                        sums[r][n] = S::mul_add(sums[r][n], row[n], a);
+                        sums[$part][0][n] = S::mul_add(sums[$part][0][n], S::load(at(n, b)), a);
+                    }
+                } else {
+                    let mut row = [S::load(at(0, b)); N];
+                    for n in 1..N {
+                        row[n] = S::load(at(n, b));
+                    }
+                    for r in 0..R {
+                        let a = S::load_multiplier(a.add(r * p.stride));
+                        for n in 0..N {
+                            sums[$part][r][n] = S::mul_add(sums[$part][r][n], row[n], a);
+                        }
                     }
                 }
-            }
+            };
+        }
+        let mut k = 0;
+        while k + 4 <= p.inner {
+            add_products!(k, 0);
+            add_products!(k + 1, 1 % P);
+            add_products!(k + 2, 0);
+            add_products!(k + 3, 1 % P);
+            k += 4;
+        }
+        while k < p.inner {
+            add_products!(k, 0);
+            k += 1;
         }
         for r in 0..R {
             let c = c.add(r * p.row_len);
             // Vectors can overlap, so read them all first.
             let mut results = [zeroed::<S::Reduced>(); N];
             for n in 0..N {
-                results[n] = S::reduce_add(sums[r][n], at(n, c));
+                let mut sum = sums[0][r][n];
+                for part in &sums[1..] {
+                    sum = S::add(sum, part[r][n]);
+                }
+                results[n] = S::reduce_add(sum, at(n, c));
             }
             for n in 0..N {
                 at(n, c).cast_mut().cast::<S::Reduced>().write_unaligned(results[n]);
