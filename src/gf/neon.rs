@@ -1,5 +1,5 @@
 use super::simd::Simd;
-use core::arch::aarch64::*;
+use core::arch::{aarch64::*, asm};
 
 pub struct Gf256;
 
@@ -26,14 +26,27 @@ impl Simd for Gf256 {
         unsafe { vld1q_dup_u8(p) }
     }
 
+    /// Apple CPUs run `pmull` + `eor` as one instruction if the same register is overwritten.
+    /// LLVM doesn't know that.
     #[inline(always)]
-    unsafe fn mul_add(sum: Self::Sum, v: uint8x16_t, a: uint8x16_t) -> Self::Sum {
+    unsafe fn mul_add([lo, hi]: Self::Sum, v: uint8x16_t, a: uint8x16_t) -> Self::Sum {
+        let (sum_lo, sum_hi);
         unsafe {
-            let (v, a) = (vreinterpretq_p8_u8(v), vreinterpretq_p8_u8(a));
-            let lo = vreinterpretq_u8_p16(vmull_p8(vget_low_p8(v), vget_low_p8(a)));
-            let hi = vreinterpretq_u8_p16(vmull_high_p8(v, a));
-            [veorq_u8(sum[0], lo), veorq_u8(sum[1], hi)]
+            asm!(
+                "pmull {sum_lo:v}.8h, {v:v}.8b, {a:v}.8b",
+                "eor {sum_lo:v}.16b, {sum_lo:v}.16b, {lo:v}.16b",
+                "pmull2 {sum_hi:v}.8h, {v:v}.16b, {a:v}.16b",
+                "eor {sum_hi:v}.16b, {sum_hi:v}.16b, {hi:v}.16b",
+                v = in(vreg) v,
+                a = in(vreg) a,
+                lo = in(vreg) lo,
+                hi = in(vreg) hi,
+                sum_lo = out(vreg) sum_lo,
+                sum_hi = out(vreg) sum_hi,
+                options(pure, nomem, nostack, preserves_flags),
+            );
         }
+        [sum_lo, sum_hi]
     }
 
     #[inline(always)]
