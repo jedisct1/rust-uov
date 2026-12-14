@@ -33,8 +33,8 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
 
     let unknowns = l.len() / row_len - 1;
     let mut picks = vec![0; unknowns];
-    let mut row = vec![0; unknowns + 1];
-    let mut factors = vec![0; 64 / A::BITS];
+    let mut row = vec![0; (unknowns + 1).next_multiple_of(A::BATCH)];
+    let mut factors = vec![0; (64 / A::BITS).next_multiple_of(A::BATCH)];
     let mut row_multipliers = vec![0; row.len() * A::MULTIPLIER_LEN];
     let mut factor_multipliers = vec![0; factors.len() * A::MULTIPLIER_LEN];
     let mut scaled = vec![0; row_len];
@@ -65,7 +65,7 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
         factors.iter_mut().zip(unpack(A::BITS, &scale.to_le_bytes())).for_each(|(a, b)| *a = b);
 
         scaled.fill(0);
-        let len = unknowns + 1 - i;
+        let len = (unknowns + 1 - i).next_multiple_of(A::BATCH);
         unsafe {
             A::prepare(&factors, &mut factor_multipliers);
             A::mul_add(

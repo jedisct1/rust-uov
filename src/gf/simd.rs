@@ -3,6 +3,7 @@ use core::mem::zeroed;
 pub trait Simd {
     const BITS: usize;
     const MULTIPLIER_LEN: usize;
+    const BATCH: usize = 1;
     const WIDTH: usize = size_of::<Self::Reduced>();
     type Vector: Copy;
     type Multiplier: Copy;
@@ -20,6 +21,7 @@ pub trait Simd {
 impl<S: Simd> super::Arithmetic for S {
     const BITS: usize = S::BITS;
     const MULTIPLIER_LEN: usize = S::MULTIPLIER_LEN;
+    const BATCH: usize = S::BATCH;
 
     #[inline(always)]
     unsafe fn prepare(elems: &[u8], out: &mut [u8]) {

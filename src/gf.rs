@@ -4,9 +4,11 @@ use core::hint::black_box;
 
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 mod neon;
-#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(any(all(target_arch = "aarch64", target_feature = "neon"), target_arch = "x86_64"))]
 mod simd;
 mod solve;
+#[cfg(target_arch = "x86_64")]
+mod x86;
 
 /// Field elements, in the format that the backend multiplies by.
 pub struct Multipliers {
@@ -16,7 +18,8 @@ pub struct Multipliers {
 
 impl Multipliers {
     pub fn new(backend: Backend, packed: &[u8]) -> Self {
-        let elems: Vec<u8> = unpack(backend.bits, packed).collect();
+        let mut elems: Vec<u8> = unpack(backend.bits, packed).collect();
+        elems.resize(elems.len().next_multiple_of(backend.batch), 0);
         let mut bytes = vec![0; elems.len() * backend.multiplier_len];
         (backend.prepare)(&elems, &mut bytes);
         Self { backend, bytes }
@@ -34,6 +37,7 @@ impl Multipliers {
 trait Arithmetic {
     const BITS: usize;
     const MULTIPLIER_LEN: usize;
+    const BATCH: usize; // `prepare` needs a multiple of this
 
     unsafe fn prepare(elems: &[u8], out: &mut [u8]);
     /// The stride is in bytes.
@@ -44,6 +48,7 @@ trait Arithmetic {
 pub struct Backend {
     bits: usize,
     multiplier_len: usize,
+    batch: usize,
     prepare: fn(elems: &[u8], out: &mut [u8]),
     mul_add: fn(a: &[u8], stride: usize, b: &[u8], c: &mut [u8], row_len: usize),
     /// The rows of `l` are the columns of the matrix, then the right-hand side.
@@ -68,6 +73,7 @@ macro_rules! backend {
         Backend {
             bits: <$arithmetic as Arithmetic>::BITS,
             multiplier_len: <$arithmetic as Arithmetic>::MULTIPLIER_LEN,
+            batch: <$arithmetic as Arithmetic>::BATCH,
             prepare: |elems, out| unsafe { prepare(elems, out) },
             mul_add: |a, stride, b, c, row_len| unsafe { mul_add(a, stride, b, c, row_len) },
             solve: |l, row_len| unsafe { solve(l, row_len) },
@@ -79,6 +85,11 @@ impl Backend {
     /// Fastest first.
     pub fn available(bits: usize) -> impl Iterator<Item = Self> {
         let backends = core::iter::empty();
+        #[cfg(target_arch = "x86_64")]
+        let backends = {
+            let has_avx2 = bits == 4 && is_x86_feature_detected!("avx2");
+            backends.chain(has_avx2.then(|| backend!(x86::Avx2Gf16, "avx2")))
+        };
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
         let backends = backends.chain([if bits == 4 {
             backend!(neon::Gf16, "neon")
@@ -136,6 +147,7 @@ struct Portable<const BITS: usize>;
 impl<const BITS: usize> Arithmetic for Portable<BITS> {
     const BITS: usize = BITS;
     const MULTIPLIER_LEN: usize = BITS * 8;
+    const BATCH: usize = 1;
 
     unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
         for (&a, out) in elems.iter().zip(out.chunks_exact_mut(BITS * 8)) {
