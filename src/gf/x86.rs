@@ -61,10 +61,7 @@ impl Simd for Avx2Gf16 {
 
     #[inline(always)]
     unsafe fn load(p: *const u8) -> [__m256i; 2] {
-        unsafe {
-            let (v, low) = (_mm256_loadu_si256(p.cast()), _mm256_set1_epi8(0x0f));
-            [_mm256_and_si256(v, low), _mm256_and_si256(_mm256_srli_epi16::<4>(v), low)]
-        }
+        unsafe { load_halves(p) }
     }
 
     #[inline(always)]
@@ -93,5 +90,95 @@ impl Simd for Avx2Gf16 {
             let sum = _mm256_xor_si256(lo, _mm256_slli_epi16::<4>(hi));
             _mm256_xor_si256(sum, _mm256_loadu_si256(p.cast()))
         }
+    }
+}
+
+#[inline(always)]
+unsafe fn load_halves(p: *const u8) -> [__m256i; 2] {
+    unsafe {
+        let (v, low) = (_mm256_loadu_si256(p.cast()), _mm256_set1_epi8(0x0f));
+        [_mm256_and_si256(v, low), _mm256_and_si256(_mm256_srli_epi16::<4>(v), low)]
+    }
+}
+
+/// A multiplier is two tables: `a` times 0x00 to 0x0f, and `a` times 0x00 to 0xf0.
+pub struct Avx2Gf256;
+
+impl Simd for Avx2Gf256 {
+    const BITS: usize = 8;
+    const MULTIPLIER_LEN: usize = 32;
+    const BATCH: usize = 4;
+    type Vector = [__m256i; 2];
+    type Multiplier = [__m256i; 2];
+    type Sum = __m256i;
+    type Reduced = __m256i;
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
+        // The tables are sums of `a` times 1, 2, 4, 8, 16, 32, 64 and 128.
+        let images: [__m256i; 8] = core::array::from_fn(|i| {
+            let bits = 0x8040_2010_0804_0201;
+            _mm256_set1_epi64x(multiply(bits, 0x0101_0101_0101_0101 << i, 8) as i64)
+        });
+        let selections: [__m256i; 4] = core::array::from_fn(|bit| {
+            let select = |i: usize| if i >> bit & 1 == 1 { (bit + i / 16 * 4) as u8 } else { 0x80 };
+            let selection: [u8; 32] = core::array::from_fn(select);
+            unsafe { _mm256_loadu_si256(selection.as_ptr().cast()) }
+        });
+        let elems = elems.as_chunks().0.iter();
+        for (&a, out) in elems.zip(out.as_chunks_mut::<{ 4 * 32 }>().0) {
+            let a = _mm256_cvtepu8_epi64(_mm_cvtsi32_si128(i32::from_le_bytes(a)));
+            let mut products = _mm256_setzero_si256();
+            for (i, &image) in images.iter().enumerate() {
+                let bit = _mm256_set1_epi64x(1 << i);
+                let mask = _mm256_cmpeq_epi64(_mm256_and_si256(a, bit), bit);
+                products = _mm256_xor_si256(products, _mm256_and_si256(image, mask));
+            }
+            let products = [
+                _mm256_permute4x64_epi64::<0x00>(products),
+                _mm256_permute4x64_epi64::<0x55>(products),
+                _mm256_permute4x64_epi64::<0xaa>(products),
+                _mm256_permute4x64_epi64::<0xff>(products),
+            ];
+            for (products, out) in products.into_iter().zip(out.as_chunks_mut::<32>().0) {
+                let mut table = _mm256_setzero_si256();
+                for selection in selections {
+                    table = _mm256_xor_si256(table, _mm256_shuffle_epi8(products, selection));
+                }
+                unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), table) };
+            }
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn load(p: *const u8) -> [__m256i; 2] {
+        unsafe { load_halves(p) }
+    }
+
+    #[inline(always)]
+    unsafe fn load_multiplier(p: *const u8) -> [__m256i; 2] {
+        unsafe {
+            let (lo, hi) = (_mm_loadu_si128(p.cast()), _mm_loadu_si128(p.add(16).cast()));
+            [_mm256_broadcastsi128_si256(lo), _mm256_broadcastsi128_si256(hi)]
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn mul_add(sum: __m256i, v: [__m256i; 2], a: [__m256i; 2]) -> __m256i {
+        unsafe {
+            let sum = _mm256_xor_si256(sum, _mm256_shuffle_epi8(a[0], v[0]));
+            _mm256_xor_si256(sum, _mm256_shuffle_epi8(a[1], v[1]))
+        }
+    }
+
+    #[inline(always)]
+    unsafe fn add(x: __m256i, y: __m256i) -> __m256i {
+        unsafe { _mm256_xor_si256(x, y) }
+    }
+
+    #[inline(always)]
+    unsafe fn reduce_add(sum: __m256i, p: *const u8) -> __m256i {
+        unsafe { _mm256_xor_si256(sum, _mm256_loadu_si256(p.cast())) }
     }
 }

@@ -87,8 +87,12 @@ impl Backend {
         let backends = core::iter::empty();
         #[cfg(target_arch = "x86_64")]
         let backends = {
-            let has_avx2 = bits == 4 && is_x86_feature_detected!("avx2");
-            backends.chain(has_avx2.then(|| backend!(x86::Avx2Gf16, "avx2")))
+            let avx2 = if bits == 4 {
+                backend!(x86::Avx2Gf16, "avx2")
+            } else {
+                backend!(x86::Avx2Gf256, "avx2")
+            };
+            backends.chain(is_x86_feature_detected!("avx2").then_some(avx2))
         };
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
         let backends = backends.chain([if bits == 4 {
