@@ -89,13 +89,12 @@ impl Backend {
         let backends = {
             let has_avx2 = is_x86_feature_detected!("avx2");
             let has_gfni = has_avx2 && is_x86_feature_detected!("gfni");
-            let gfni = (has_gfni && bits == 8).then(|| backend!(x86::GfniGf256, "avx2,gfni"));
-            let avx2 = if bits == 4 {
-                backend!(x86::Avx2Gf16, "avx2")
+            let [gfni, avx2] = if bits == 4 {
+                [backend!(x86::GfniGf16, "avx2,gfni"), backend!(x86::Avx2Gf16, "avx2")]
             } else {
-                backend!(x86::Avx2Gf256, "avx2")
+                [backend!(x86::GfniGf256, "avx2,gfni"), backend!(x86::Avx2Gf256, "avx2")]
             };
-            backends.chain(gfni).chain(has_avx2.then_some(avx2))
+            backends.chain(has_gfni.then_some(gfni)).chain(has_avx2.then_some(avx2))
         };
         #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
         let backends = backends.chain([if bits == 4 {

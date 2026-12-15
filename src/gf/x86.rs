@@ -73,6 +73,65 @@ impl Simd for GfniGf256 {
     }
 }
 
+/// A multiplier is the 8x8 bit matrix that multiplies by `a`.
+pub struct GfniGf16;
+
+static MATRICES: Tables<8> = {
+    let mut tables = [[0; 16]; 8];
+    let mut a = 0;
+    while a < 16 {
+        let columns = multiply(0x8040_2010_0804_0201, a as u64 * 0x1111_1111_1111_1111, 4);
+        let mut bit = 0;
+        while bit < 64 {
+            let (row, column) = (bit / 8, bit % 8);
+            tables[7 - row][a] |= ((columns >> (column * 8 + row) & 1) as u8) << column;
+            bit += 1;
+        }
+        a += 1;
+    }
+    tables
+};
+
+impl Simd for GfniGf16 {
+    const BITS: usize = 4;
+    const MULTIPLIER_LEN: usize = 8;
+    const BATCH: usize = 32;
+    type Vector = __m256i;
+    type Multiplier = __m256i;
+    type Sum = __m256i;
+    type Reduced = __m256i;
+
+    #[inline(always)]
+    unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
+        unsafe { prepare_gf16(&MATRICES, elems, out) }
+    }
+
+    #[inline(always)]
+    unsafe fn load(p: *const u8) -> __m256i {
+        unsafe { _mm256_loadu_si256(p.cast()) }
+    }
+
+    #[inline(always)]
+    unsafe fn load_multiplier(p: *const u8) -> __m256i {
+        unsafe { _mm256_set1_epi64x(p.cast::<i64>().read_unaligned()) }
+    }
+
+    #[inline(always)]
+    unsafe fn mul_add(sum: __m256i, v: __m256i, a: __m256i) -> __m256i {
+        unsafe { _mm256_xor_si256(sum, _mm256_gf2p8affine_epi64_epi8::<0>(v, a)) }
+    }
+
+    #[inline(always)]
+    unsafe fn add(x: __m256i, y: __m256i) -> __m256i {
+        unsafe { _mm256_xor_si256(x, y) }
+    }
+
+    #[inline(always)]
+    unsafe fn reduce_add(sum: __m256i, p: *const u8) -> __m256i {
+        unsafe { _mm256_xor_si256(sum, _mm256_loadu_si256(p.cast())) }
+    }
+}
+
 /// A multiplier is a table of `a` times 0 to 15.
 pub struct Avx2Gf16;
 
