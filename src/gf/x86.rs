@@ -32,6 +32,47 @@ fn prepare_gf16<const N: usize>(tables: &Tables<N>, elems: &[u8], out: &mut [u8]
     }
 }
 
+pub struct GfniGf256;
+
+impl Simd for GfniGf256 {
+    const BITS: usize = 8;
+    const MULTIPLIER_LEN: usize = 1;
+    type Vector = __m256i;
+    type Multiplier = __m256i;
+    type Sum = __m256i;
+    type Reduced = __m256i;
+
+    #[inline(always)]
+    unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
+        out.copy_from_slice(elems);
+    }
+
+    #[inline(always)]
+    unsafe fn load(p: *const u8) -> __m256i {
+        unsafe { _mm256_loadu_si256(p.cast()) }
+    }
+
+    #[inline(always)]
+    unsafe fn load_multiplier(p: *const u8) -> __m256i {
+        unsafe { _mm256_set1_epi8(p.cast::<i8>().read()) }
+    }
+
+    #[inline(always)]
+    unsafe fn mul_add(sum: __m256i, v: __m256i, a: __m256i) -> __m256i {
+        unsafe { _mm256_xor_si256(sum, _mm256_gf2p8mul_epi8(v, a)) }
+    }
+
+    #[inline(always)]
+    unsafe fn add(x: __m256i, y: __m256i) -> __m256i {
+        unsafe { _mm256_xor_si256(x, y) }
+    }
+
+    #[inline(always)]
+    unsafe fn reduce_add(sum: __m256i, p: *const u8) -> __m256i {
+        unsafe { _mm256_xor_si256(sum, _mm256_loadu_si256(p.cast())) }
+    }
+}
+
 /// A multiplier is a table of `a` times 0 to 15.
 pub struct Avx2Gf16;
 
