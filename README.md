@@ -38,11 +38,11 @@ Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes`
 
 ## Variants
 
-| Name      | Security level | Public key      | Signature |
-| --------- | -------------- | --------------- | --------- |
-| `UOV_IS`  | NIST level 1   | 412,160 bytes   | 96 bytes  |
-| `UOV_IP`  | NIST level 1   | 321,300 bytes   | 135 bytes |
-| `UOV_III` | NIST level 3   | 1,347,912 bytes | 209 bytes |
-| `UOV_V`   | NIST level 5   | 3,232,320 bytes | 275 bytes |
+| Name      | Security level |      Public key | Signature |
+| :-------- | :------------: | --------------: | --------: |
+| `UOV_IS`  |  NIST level 1  |   412,160 bytes |  96 bytes |
+| `UOV_IP`  |  NIST level 1  |   321,300 bytes | 135 bytes |
+| `UOV_III` |  NIST level 3  | 1,347,912 bytes | 209 bytes |
+| `UOV_V`   |  NIST level 5  | 3,232,320 bytes | 275 bytes |
 
 `UOV_IS` is generally the only variant you need.
