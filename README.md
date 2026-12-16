@@ -17,6 +17,11 @@ This compact, portable implementation is faster than the optimized `pqov` refere
 
 ## Usage
 
+```toml
+[dependencies]
+uov-signatures = "0"
+```
+
 ```rust
 let rng = &mut rand::rng();
 let (pk, sk) = uov_signatures::UOV_IP.keypair(rng);
@@ -24,7 +29,7 @@ let sig = sk.sign(b"hello", rng)?;
 pk.verify(b"hello", &sig)?;
 ```
 
-Randomness comes from any `rand_core::CryptoRng`, which is available in any project already using `rand`.
+Randomness comes from any `rand_core::CryptoRng`, which is available in any project already using the `rand` crate.
 
 Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes` and `SecretKey::from_bytes`.
 
