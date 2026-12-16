@@ -1,12 +1,20 @@
 # <img src="logo.png" width="160" alt="Fast UOV signatures for Rust">
 
-A compact, portable, fast, easy-to-use, pure Rust implementation of the UOV (Unbalanced Oil and Vinegar) post-quantum signature scheme, as specified in Round 3 of the NIST competition for additional signature schemes.
+This crate implements UOV (Unbalanced Oil and Vinegar), a post-quantum signature scheme, in pure Rust.
+It follows the Round 3 specification from the NIST competition for additional signature schemes.
 
-This implementation is faster than the optimized `pqov` reference code in C on every CPU I tested.
+UOV is fast at both signing and verification, and its signatures are tiny.
+With `UOV_IS`, a signature is just **96 bytes**, only 32 bytes more than an ECDSA signature over P-256.
 
-UOV is one of the fastest post-quantum signature schemes and produces very small signatures, making it ideal for authentication tokens.
+That makes a big difference for [JWTs sent with every HTTP request](https://00f.net/2026/12/09/post-quantum-jwt/).
 
-Public keys are large, but this is usually not an issue when keys can be cached and reused to sign or verify many tokens.
+After base64url encoding, a `UOV_IS` signature takes up 128 characters, compared to 3,227 for ML-DSA-44.
+That's a lot more room for claims in a 4 KiB cookie.
+
+The trade-off is a large public key (412,160 bytes for `UOV_IS`).
+But while the signature travels with every token, the verifier can cache the public key and reuse it until the key rotates.
+
+This compact, portable implementation is faster than the optimized `pqov` reference code in C on every CPU I tested.
 
 ## Usage
 
