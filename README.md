@@ -1,4 +1,4 @@
-# Fast UOV signatures for Rust
+# <img src="logo.png" width="160" alt="Fast UOV signatures for Rust">
 
 A compact, portable, fast, easy-to-use, pure Rust implementation of the UOV (Unbalanced Oil and Vinegar) post-quantum signature scheme, as specified in Round 3 of the NIST competition for additional signature schemes.
 

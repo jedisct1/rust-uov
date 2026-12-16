@@ -8,7 +8,7 @@ keywords = ["uov", "signature", "post-quantum", "multivariate", "pqc"]
 license = "MIT"
 repository = "https://github.com/jedisct1/rust-uov"
 categories = ["cryptography"]
-include = ["/LICENSE", "/src/**/*.rs", "/tests/**/*.rs"]
+include = ["/LICENSE", "/logo.png", "/src/**/*.rs", "/tests/**/*.rs"]
 
 [dependencies]
 aes = "0.9.4"
