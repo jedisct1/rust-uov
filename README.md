@@ -36,6 +36,8 @@ Randomness comes from any `rand_core::CryptoRng`, which is available in any proj
 
 Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes` and `SecretKey::from_bytes`.
 
+Secret keys are large, but you can store only the 32 bytes returned by `sk.seed()`, and get the same key pair back with `keypair_from_seed`.
+
 ## Variants
 
 | Name      | Security level |      Public key | Signature |

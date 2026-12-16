@@ -67,6 +67,12 @@ pub struct SecretKey {
     bytes: Vec<u8>,
 }
 
+impl fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretKey").field("params", self.params).finish_non_exhaustive()
+    }
+}
+
 impl Params {
     pub const fn public_key_len(&self) -> usize {
         self.m * self.bits / 8 * (self.n * (self.n + 1) / 2)
@@ -209,6 +215,11 @@ impl SecretKey {
         &self.bytes
     }
 
+    /// The key pair can be rebuilt from it, with [`Params::keypair_from_seed`].
+    pub fn seed(&self) -> &[u8; SEED_LEN] {
+        self.bytes.first_chunk().unwrap()
+    }
+
     pub fn params(&self) -> &'static Params {
         self.params
     }
@@ -261,6 +272,9 @@ mod tests {
             let (pk, sk) = p.keypair(rng);
             let pk = PublicKey::from_bytes(p, pk.as_bytes()).unwrap();
             let sk = SecretKey::from_bytes(p, sk.as_bytes()).unwrap();
+            let (pk2, sk2) = p.keypair_from_seed(sk.seed());
+            assert!(pk2 == pk && sk2.as_bytes() == sk.as_bytes());
+            assert_eq!(format!("{sk:?}"), format!("SecretKey {{ params: {p:?}, .. }}"));
             assert_eq!(pk.verify(b"", &sk.sign(b"", rng).unwrap()), Ok(()));
             let sig = sk.sign(b"message", rng).unwrap();
             assert_eq!(pk.verify(b"message", &sig), Ok(()));
