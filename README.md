@@ -4,15 +4,14 @@ This crate implements UOV (Unbalanced Oil and Vinegar), a post-quantum signature
 It follows the Round 3 specification from the NIST competition for additional signature schemes.
 
 UOV is fast at both signing and verification, and its signatures are tiny.
+
 With `UOV_IS`, a signature is just **96 bytes**, only 32 bytes more than an ECDSA signature over P-256.
 
-That makes a big difference for [JWTs sent with every HTTP request](https://00f.net/2026/12/09/post-quantum-jwt/).
+And that makes a big difference for [JWTs sent with every HTTP request](https://00f.net/2026/12/09/post-quantum-jwt/), and anywhere tokens have to be signed and verified on the fly.
 
 After base64url encoding, a `UOV_IS` signature takes up 128 characters, compared to 3,227 for ML-DSA-44.
-That's a lot more room for claims in a 4 KiB cookie.
 
-The trade-off is a large public key (412,160 bytes for `UOV_IS`).
-But while the signature travels with every token, the verifier can cache the public key and reuse it until the key rotates.
+The trade-off is a large public key (412,160 bytes for `UOV_IS`). But in many real-world scenarios, a verifier can cache the public key and reuse it until the key rotates.
 
 This compact, portable implementation is faster than the optimized `pqov` reference code in C on every CPU I tested.
 
@@ -38,4 +37,4 @@ Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes`
 | `UOV_III` | NIST level 3   | 1,347,912 bytes | 209 bytes |
 | `UOV_V`   | NIST level 5   | 3,232,320 bytes | 275 bytes |
 
-`UOV_IS` is generally the variant you want.
+`UOV_IS` is generally the only variant you need.
