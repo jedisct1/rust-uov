@@ -1,9 +1,12 @@
 # <img src="logo.png" width="160" alt="Fast UOV signatures for Rust">
 
 This crate implements UOV (Unbalanced Oil and Vinegar), a post-quantum signature scheme, in pure Rust.
-It follows the Round 3 specification from the NIST competition for additional signature schemes.
+It follows the [Round 3 specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/UOV_Specification_R3.pdf) from the NIST competition for additional signature schemes.
 
-UOV is fast at both signing and verification, and its signatures are tiny.
+Introduced in 1999, UOV is one of the oldest post-quantum signature schemes and has been studied for over 25 years.
+Recent cryptanalysis has sharpened attack estimates, but no practical break of the current parameter sets is known, with or without AI assistance.
+
+UOV is **fast** at both signing and verification, and its signatures are tiny.
 
 With `UOV_IS`, a signature is just **96 bytes**, only 32 bytes more than an ECDSA signature over P-256.
 
@@ -24,7 +27,7 @@ uov-signatures = "0"
 
 ```rust
 let rng = &mut rand::rng();
-let (pk, sk) = uov_signatures::UOV_IP.keypair(rng);
+let (pk, sk) = uov_signatures::UOV_IS.keypair(rng);
 let sig = sk.sign(b"hello", rng)?;
 pk.verify(b"hello", &sig)?;
 ```
