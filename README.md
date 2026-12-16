@@ -21,15 +21,13 @@ Randomness comes from any `rand_core::CryptoRng`, which is available in any proj
 
 Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes` and `SecretKey::from_bytes`.
 
-## Parameter sets
+## Variants
 
-| Name      | Field   | n   | m   | Public key | Secret key | Signature |
-| --------- | ------- | --- | --- | ---------- | ---------- | --------- |
-| `UOV_IS`  | GF(16)  | 160 | 64  | 412,160    | 348,704    | 96        |
-| `UOV_IP`  | GF(256) | 119 | 45  | 321,300    | 278,087    | 135       |
-| `UOV_III` | GF(256) | 193 | 72  | 1,347,912  | 1,167,440  | 209       |
-| `UOV_V`   | GF(256) | 259 | 96  | 3,232,320  | 2,801,024  | 275       |
-
-Sizes are in bytes.
+| Name      | Security level | Public key      | Signature |
+| --------- | -------------- | --------------- | --------- |
+| `UOV_IS`  | NIST level 1   | 412,160 bytes   | 96 bytes  |
+| `UOV_IP`  | NIST level 1   | 321,300 bytes   | 135 bytes |
+| `UOV_III` | NIST level 3   | 1,347,912 bytes | 209 bytes |
+| `UOV_V`   | NIST level 5   | 3,232,320 bytes | 275 bytes |
 
 `UOV_IS` is generally the variant you want.
