@@ -2,9 +2,12 @@
 
 use core::hint::black_box;
 
-#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"))]
 mod neon;
-#[cfg(any(all(target_arch = "aarch64", target_feature = "neon"), target_arch = "x86_64"))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"),
+    target_arch = "x86_64"
+))]
 mod simd;
 mod solve;
 #[cfg(target_arch = "x86_64")]
@@ -96,7 +99,7 @@ impl Backend {
             };
             backends.chain(has_gfni.then_some(gfni)).chain(has_avx2.then_some(avx2))
         };
-        #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+        #[cfg(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"))]
         let backends = backends.chain([if bits == 4 {
             backend!(neon::Gf16, "neon")
         } else {

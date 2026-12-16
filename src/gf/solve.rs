@@ -22,7 +22,7 @@ const fn inverses<const WORDS: usize>(bits: usize) -> [u64; WORDS] {
 /// Gauss-Jordan elimination.
 ///
 /// If a pivot is 0, another column is added to fix it.
-/// We only look at 64 bits of the row to find one, which can miss it, but only once every 2^64 times.
+/// We only look at 64 bits of the row to find one, which can miss it, but only once every 2^64 rows.
 #[inline(always)]
 pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u8>> {
     static GF16: [u64; 2] = inverses(4);
