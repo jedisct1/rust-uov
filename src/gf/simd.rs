@@ -43,6 +43,7 @@ impl<S: Simd> super::Arithmetic for S {
                 7 => 4,
                 n => n.min(6),
             };
+            // The fastest shapes on M4, Zen 4 and Zen 5.
             unsafe {
                 match vectors {
                     1 => columns::<S, 1, 4, 2>(p, pos),
