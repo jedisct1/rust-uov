@@ -235,7 +235,10 @@ impl SecretKey {
             // L * x = y - v^T * P1 * v, where L = v^T * S
             let mut l = vec![0; (o + 1) * mb];
             let (l_only, rhs) = l.split_at_mut(o * mb);
-            vinegar.mul_add(0, v, s, l_only, o * mb);
+            // 16 rows at a time was the best compromise between M4 and Zen 4.
+            for (i, s_rows) in s.chunks(16 * o * mb).enumerate() {
+                vinegar.mul_add(16 * i, v, s_rows, l_only, o * mb);
+            }
             rhs.copy_from_slice(&y);
             add_quadratic_map(&vinegar, v, p1, (0..v).map(|i| (i, i..v)), rhs);
             let Some(x) = (backend.solve)(&mut l, mb) else { continue };
