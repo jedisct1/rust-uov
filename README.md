@@ -9,7 +9,7 @@ Introduced in 1999, UOV is one of the oldest post-quantum signature schemes and 
 
 Recent cryptanalysis has sharpened attack estimates, but no practical break of the current parameter sets is known, with or without AI assistance.
 
-UOV is **fast** at both signing and verification, and its signatures are tiny.
+UOV is [**fast**](#benchmarks) at both signing and verification, and its signatures are tiny.
 
 With `UOV_IS`, a signature is just **96 bytes**, only 32 bytes more than an ECDSA signature over P-256.
 
