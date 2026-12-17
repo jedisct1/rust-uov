@@ -13,79 +13,55 @@ use p256::ecdsa::{
     self,
     signature::{RandomizedSigner as _, Verifier as _},
 };
-use rand::{Rng, rngs::ThreadRng};
+use rand_core_06::OsRng;
 use uov_signatures::{Params, UOV_III, UOV_IP, UOV_IS, UOV_V};
 
 const MSG: &[u8] = &[0; 256];
 
-struct OldRng(ThreadRng); // fn-dsa needs rand_core 0.6
-
-impl fn_dsa::RngCore for OldRng {
-    fn next_u32(&mut self) -> u32 {
-        self.0.next_u32()
-    }
-
-    fn next_u64(&mut self) -> u64 {
-        self.0.next_u64()
-    }
-
-    fn fill_bytes(&mut self, out: &mut [u8]) {
-        self.0.fill_bytes(out);
-    }
-
-    fn try_fill_bytes(&mut self, out: &mut [u8]) -> Result<(), fn_dsa::RngError> {
-        self.0.fill_bytes(out);
-        Ok(())
-    }
-}
-
-impl fn_dsa::CryptoRng for OldRng {}
-
-fn report<S>(
+fn report<S: AsRef<[u8]>>(
     bench: &Bench,
     name: &str,
-    [pk_len, sig_len]: [usize; 2],
-    sign: impl FnMut() -> S,
-    verify: impl Fn() -> bool,
+    pk_len: usize,
+    mut sign: impl FnMut() -> S,
+    verify: impl Fn(&[u8]) -> bool,
 ) {
+    let sig = sign();
+    let sig = sig.as_ref();
+    let sig_len = sig.len();
     let options = Options { iterations: 5000, ..Default::default() };
     let sign = bench.run(&options, sign).throughput(1).to_string();
-    let verify = bench.run(&options, || assert!(verify())).throughput(1).to_string();
+    let verify = bench.run(&options, || assert!(verify(sig))).throughput(1).to_string();
     println!("| {name:11} | {pk_len:>10} | {sig_len:>9} | {sign:>11} | {verify:>11} |");
 }
 
 fn uov(bench: &Bench, name: &str, params: &'static Params) {
     let (pk, sk) = params.keypair(&mut rand::rng());
     let sign = || sk.sign(MSG, &mut rand::rng()).unwrap();
-    let sig = sign();
-    let sizes = [params.public_key_len(), sig.len()];
-    report(bench, name, sizes, sign, || pk.verify(MSG, &sig).is_ok());
+    report(bench, name, params.public_key_len(), sign, |sig| pk.verify(MSG, sig).is_ok());
 }
 
 fn ml_dsa<P: MlDsaParams>(bench: &Bench, name: &str) {
     let sk = SigningKey::<P>::generate_from_rng(&mut rand::rng());
     let pk = sk.verifying_key();
     let sign = || sk.expanded_key().sign_randomized(MSG, b"", &mut rand::rng()).unwrap().encode();
-    let sig = sign();
-    let sizes = [pk.encode().len(), sig.len()];
-    report(bench, name, sizes, sign, || {
-        pk.verify_with_context(MSG, b"", &Signature::decode(&sig).unwrap())
+    report(bench, name, pk.encode().len(), sign, |sig| {
+        pk.verify_with_context(MSG, b"", &Signature::try_from(sig).unwrap())
     });
 }
 
 fn fn_dsa(bench: &Bench, name: &str, logn: u32) {
     let (mut sk, mut pk) = (vec![0; sign_key_size(logn)], vec![0; vrfy_key_size(logn)]);
-    KeyPairGeneratorStandard::default().keygen(logn, &mut OldRng(rand::rng()), &mut sk, &mut pk);
+    KeyPairGeneratorStandard::default().keygen(logn, &mut OsRng, &mut sk, &mut pk);
     let mut sk = SigningKeyStandard::decode(&sk).unwrap();
     let pk = VerifyingKeyStandard::decode(&pk).unwrap();
-    let mut sign = || {
+    let sign = || {
         let mut sig = vec![0; signature_size(logn)];
-        sk.sign(&mut OldRng(rand::rng()), &DOMAIN_NONE, &HASH_ID_RAW, MSG, &mut sig).unwrap();
+        sk.sign(&mut OsRng, &DOMAIN_NONE, &HASH_ID_RAW, MSG, &mut sig).unwrap();
         sig
     };
-    let sig = sign();
-    let sizes = [vrfy_key_size(logn), sig.len()];
-    report(bench, name, sizes, sign, || pk.verify(&sig, &DOMAIN_NONE, &HASH_ID_RAW, MSG));
+    report(bench, name, vrfy_key_size(logn), sign, |sig| {
+        pk.verify(sig, &DOMAIN_NONE, &HASH_ID_RAW, MSG)
+    });
 }
 
 fn ecdsa_p256(bench: &Bench, name: &str) {
@@ -95,10 +71,8 @@ fn ecdsa_p256(bench: &Bench, name: &str) {
         let sig: ecdsa::Signature = sk.sign_with_rng(&mut rand::rng(), MSG);
         sig.to_bytes()
     };
-    let sig = sign();
-    let sizes = [pk.to_sec1_point(false).len(), sig.len()];
-    report(bench, name, sizes, sign, || {
-        pk.verify(MSG, &ecdsa::Signature::from_slice(&sig).unwrap()).is_ok()
+    report(bench, name, pk.to_sec1_point(false).len(), sign, |sig| {
+        pk.verify(MSG, &ecdsa::Signature::from_slice(sig).unwrap()).is_ok()
     });
 }
 

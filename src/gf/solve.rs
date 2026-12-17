@@ -50,7 +50,8 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
         let candidates = (unknowns - i).min(64 / A::BITS);
         let window = row[..64 / A::BITS].iter().rev().fold(0, |w, &a| w << A::BITS | u64::from(a));
         let window = window & (u64::MAX >> (64 - candidates * A::BITS));
-        let first = nonzero(window, A::BITS).isolate_lowest_one() >> (A::BITS - 1);
+        let nonzeros = nonzero(window, A::BITS);
+        let first = (nonzeros & nonzeros.wrapping_neg()) >> (A::BITS - 1);
         solvable &= first | first.wrapping_neg(); // clears the top bit if first is 0
         *pick = first & !1;
 

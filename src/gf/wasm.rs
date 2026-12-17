@@ -1,5 +1,9 @@
 use super::{multiply, simd::Simd};
 use core::arch::wasm32::*;
+#[cfg(target_feature = "relaxed-simd")]
+use i8x16_relaxed_swizzle as lookup; // faster on x86_64
+#[cfg(not(target_feature = "relaxed-simd"))]
+use i8x16_swizzle as lookup;
 
 pub struct Simd128<const BITS: usize>;
 
@@ -16,14 +20,6 @@ impl<const BITS: usize> Simd128<BITS> {
         }
         tables
     };
-}
-
-#[inline(always)]
-fn lookup(table: v128, indices: v128) -> v128 {
-    #[cfg(target_feature = "relaxed-simd")]
-    return i8x16_relaxed_swizzle(table, indices); // faster on x86_64
-    #[cfg(not(target_feature = "relaxed-simd"))]
-    i8x16_swizzle(table, indices)
 }
 
 impl<const BITS: usize> Simd for Simd128<BITS> {
