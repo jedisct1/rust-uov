@@ -54,7 +54,7 @@ Secret keys are large, but you can store only the 32 bytes returned by `sk.seed(
 
 ## Benchmarks
 
-These graphs compare UOV at NIST level 1 with other signature schemes of similar strength.
+These graphs compare UOV at NIST level 1 with other signature schemes of similar strength, and with ECDSA-P384, which is at level 3.
 
 ECDSA and RSA are here for reference, but unlike the others, they don't resist quantum computers.
 

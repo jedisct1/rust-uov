@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 318"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 348"
      role="img" aria-labelledby="title" aria-describedby="desc"
      font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14">
   <title id="title">WebAssembly (AMD Zen 4)</title>
-  <desc id="desc">On one core, higher is better. UOV_IP - 36,250 signatures/second, 46,250 verifications/second. UOV_IS - 25,630 signatures/second, 37,700 verifications/second. ECDSA-P256 - 13,670 signatures/second, 4,270 verifications/second. FN-DSA-512 - 424.67 signatures/second, 36,880 verifications/second. ML-DSA-44 - 1,520 signatures/second, 12,510 verifications/second. RSA-3072 - 141.56 signatures/second, 5,470 verifications/second. RSA-4096 - 68.34 signatures/second, 3,180 verifications/second.</desc>
-  <rect width="800" height="318" rx="12" fill="#ffffff"/>
+  <desc id="desc">On one core, higher is better. UOV_IP - 36,250 signatures/second, 46,250 verifications/second. UOV_IS - 25,630 signatures/second, 37,700 verifications/second. ECDSA-P256 - 13,670 signatures/second, 4,270 verifications/second. ECDSA-P384 - 5,250 signatures/second, 1,420 verifications/second. FN-DSA-512 - 424.67 signatures/second, 36,880 verifications/second. ML-DSA-44 - 1,520 signatures/second, 12,510 verifications/second. RSA-3072 - 141.56 signatures/second, 5,470 verifications/second. RSA-4096 - 68.34 signatures/second, 3,180 verifications/second.</desc>
+  <rect width="800" height="348" rx="12" fill="#ffffff"/>
   <text x="24" y="35" fill="#191919" font-size="20" font-weight="600">WebAssembly (AMD Zen 4)</text>
   <text x="24" y="58" fill="#666666">On one core, <tspan fill="#191919" font-weight="700">higher is better</tspan></text>
   <text x="126" y="85" fill="#191919" font-weight="600">Signatures/second</text>
-  <line x1="126" y1="94" x2="126" y2="298" stroke="#b8b8b8" stroke-width="1"/>
+  <line x1="126" y1="94" x2="126" y2="328" stroke="#b8b8b8" stroke-width="1"/>
   <text x="514" y="85" fill="#191919" font-weight="600">Verifications/second</text>
-  <line x1="514" y1="94" x2="514" y2="298" stroke="#b8b8b8" stroke-width="1"/>
+  <line x1="514" y1="94" x2="514" y2="328" stroke="#b8b8b8" stroke-width="1"/>
   <text x="114" y="106" fill="#191919" text-anchor="end" font-weight="700" dominant-baseline="central">UOV_IP</text>
   <path d="M 126 98 H 286.595 A 4 4 0 0 1 290.595 102 V 110 A 4 4 0 0 1 286.595 114 H 126 Z" fill="#257de0"/>
   <text x="298.595" y="106" fill="#666666" dominant-baseline="central">36.2K</text>
@@ -28,28 +28,34 @@
   <text x="502" y="166" fill="#191919" text-anchor="end" dominant-baseline="central">ECDSA-P256</text>
   <path d="M 514 158 H 529.388 A 4 4 0 0 1 533.388 162 V 170 A 4 4 0 0 1 529.388 174 H 514 Z" fill="#f47230"/>
   <text x="541.388" y="166" fill="#666666" dominant-baseline="central">4.27K</text>
-  <text x="114" y="196" fill="#191919" text-anchor="end" dominant-baseline="central">FN-DSA-512</text>
-  <rect x="126" y="188" width="1.928" height="16" fill="#257de0"/>
-  <text x="135.928" y="196" fill="#666666" dominant-baseline="central">425</text>
-  <text x="502" y="196" fill="#191919" text-anchor="end" dominant-baseline="central">FN-DSA-512</text>
-  <path d="M 514 188 H 677.455 A 4 4 0 0 1 681.455 192 V 200 A 4 4 0 0 1 677.455 204 H 514 Z" fill="#f47230"/>
-  <text x="689.455" y="196" fill="#666666" dominant-baseline="central">36.9K</text>
-  <text x="114" y="226" fill="#191919" text-anchor="end" dominant-baseline="central">ML-DSA-44</text>
-  <path d="M 126 218 H 128.902 A 4 4 0 0 1 132.902 222 V 230 A 4 4 0 0 1 128.902 234 H 126 Z" fill="#257de0"/>
-  <text x="140.902" y="226" fill="#666666" dominant-baseline="central">1.52K</text>
-  <text x="502" y="226" fill="#191919" text-anchor="end" dominant-baseline="central">ML-DSA-44</text>
-  <path d="M 514 218 H 566.802 A 4 4 0 0 1 570.802 222 V 230 A 4 4 0 0 1 566.802 234 H 514 Z" fill="#f47230"/>
-  <text x="578.802" y="226" fill="#666666" dominant-baseline="central">12.5K</text>
-  <text x="114" y="256" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-3072</text>
-  <rect x="126" y="248" width="0.643" height="16" fill="#257de0"/>
-  <text x="134.643" y="256" fill="#666666" dominant-baseline="central">142</text>
-  <text x="502" y="256" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-3072</text>
-  <path d="M 514 248 H 534.837 A 4 4 0 0 1 538.837 252 V 260 A 4 4 0 0 1 534.837 264 H 514 Z" fill="#f47230"/>
-  <text x="546.837" y="256" fill="#666666" dominant-baseline="central">5.47K</text>
-  <text x="114" y="286" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-4096</text>
-  <rect x="126" y="278" width="0.310" height="16" fill="#257de0"/>
-  <text x="134.310" y="286" fill="#666666" dominant-baseline="central">68.3</text>
-  <text x="502" y="286" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-4096</text>
-  <path d="M 514 278 H 524.439 A 4 4 0 0 1 528.439 282 V 290 A 4 4 0 0 1 524.439 294 H 514 Z" fill="#f47230"/>
-  <text x="536.439" y="286" fill="#666666" dominant-baseline="central">3.18K</text>
+  <text x="114" y="196" fill="#191919" text-anchor="end" dominant-baseline="central">ECDSA-P384</text>
+  <path d="M 126 188 H 145.838 A 4 4 0 0 1 149.838 192 V 200 A 4 4 0 0 1 145.838 204 H 126 Z" fill="#257de0"/>
+  <text x="157.838" y="196" fill="#666666" dominant-baseline="central">5.25K</text>
+  <text x="502" y="196" fill="#191919" text-anchor="end" dominant-baseline="central">ECDSA-P384</text>
+  <path d="M 514 188 H 516.448 A 4 4 0 0 1 520.448 192 V 200 A 4 4 0 0 1 516.448 204 H 514 Z" fill="#f47230"/>
+  <text x="528.448" y="196" fill="#666666" dominant-baseline="central">1.42K</text>
+  <text x="114" y="226" fill="#191919" text-anchor="end" dominant-baseline="central">FN-DSA-512</text>
+  <rect x="126" y="218" width="1.928" height="16" fill="#257de0"/>
+  <text x="135.928" y="226" fill="#666666" dominant-baseline="central">425</text>
+  <text x="502" y="226" fill="#191919" text-anchor="end" dominant-baseline="central">FN-DSA-512</text>
+  <path d="M 514 218 H 677.455 A 4 4 0 0 1 681.455 222 V 230 A 4 4 0 0 1 677.455 234 H 514 Z" fill="#f47230"/>
+  <text x="689.455" y="226" fill="#666666" dominant-baseline="central">36.9K</text>
+  <text x="114" y="256" fill="#191919" text-anchor="end" dominant-baseline="central">ML-DSA-44</text>
+  <path d="M 126 248 H 128.902 A 4 4 0 0 1 132.902 252 V 260 A 4 4 0 0 1 128.902 264 H 126 Z" fill="#257de0"/>
+  <text x="140.902" y="256" fill="#666666" dominant-baseline="central">1.52K</text>
+  <text x="502" y="256" fill="#191919" text-anchor="end" dominant-baseline="central">ML-DSA-44</text>
+  <path d="M 514 248 H 566.802 A 4 4 0 0 1 570.802 252 V 260 A 4 4 0 0 1 566.802 264 H 514 Z" fill="#f47230"/>
+  <text x="578.802" y="256" fill="#666666" dominant-baseline="central">12.5K</text>
+  <text x="114" y="286" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-3072</text>
+  <rect x="126" y="278" width="0.643" height="16" fill="#257de0"/>
+  <text x="134.643" y="286" fill="#666666" dominant-baseline="central">142</text>
+  <text x="502" y="286" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-3072</text>
+  <path d="M 514 278 H 534.837 A 4 4 0 0 1 538.837 282 V 290 A 4 4 0 0 1 534.837 294 H 514 Z" fill="#f47230"/>
+  <text x="546.837" y="286" fill="#666666" dominant-baseline="central">5.47K</text>
+  <text x="114" y="316" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-4096</text>
+  <rect x="126" y="308" width="0.310" height="16" fill="#257de0"/>
+  <text x="134.310" y="316" fill="#666666" dominant-baseline="central">68.3</text>
+  <text x="502" y="316" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-4096</text>
+  <path d="M 514 308 H 524.439 A 4 4 0 0 1 528.439 312 V 320 A 4 4 0 0 1 524.439 324 H 514 Z" fill="#f47230"/>
+  <text x="536.439" y="316" fill="#666666" dominant-baseline="central">3.18K</text>
 </svg>
