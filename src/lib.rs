@@ -17,27 +17,33 @@ const SEED_LEN: usize = 32;
 const PK_SEED_LEN: usize = 16;
 const SALT_LEN: usize = 16;
 
+/// A variant of UOV. Pick one that's already defined here, usually [`UOV_IS`].
 #[derive(Debug, PartialEq, Eq)]
 pub struct Params {
+    /// The official name, such as `OV(16,160,64)-classic`.
     pub name: &'static str,
     bits: usize, // per field element
     n: usize,    // variables
     m: usize,    // equations, and oil variables
 }
 
-/// NIST level 1, with GF(16).
+/// NIST level 1, with the smallest signatures: 96 bytes. Use this one if you're not sure.
 pub static UOV_IS: Params = Params { name: "OV(16,160,64)-classic", bits: 4, n: 160, m: 64 };
-/// NIST level 1, with GF(256).
+/// NIST level 1. Faster than [`UOV_IS`], with a smaller public key, but signatures are 135 bytes.
 pub static UOV_IP: Params = Params { name: "OV(256,119,45)-classic", bits: 8, n: 119, m: 45 };
-/// NIST level 3, with GF(256).
+/// NIST level 3. Slower, with much larger keys, so only use it if you need that level.
 pub static UOV_III: Params = Params { name: "OV(256,193,72)-classic", bits: 8, n: 193, m: 72 };
-/// NIST level 5, with GF(256).
+/// NIST level 5. The slowest, with the largest keys, so only use it if you need that level.
 pub static UOV_V: Params = Params { name: "OV(256,259,96)-classic", bits: 8, n: 259, m: 96 };
 
+/// What can go wrong when you load a key, sign or verify.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
+    /// The key or the signature doesn't have the right size for this variant.
     InvalidLength,
+    /// The signature doesn't match the message and the public key, so don't trust the message.
     InvalidSignature,
+    /// Signing didn't work. The secret key is probably corrupted.
     SigningFailed,
 }
 
@@ -55,14 +61,18 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Encoded like in pqov.
+/// The key that verifies signatures. You can share it with anyone.
+///
+/// Loading it takes about as long as verifying a signature, so load it once and keep it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicKey {
     params: &'static Params,
     bytes: AlignedBytes,
 }
 
-/// Encoded like the expanded keys of pqov.
+/// The key that signs messages. Keep it private.
+///
+/// It's large, but you can save only its [`seed`](Self::seed), which is 32 bytes.
 #[derive(Clone)]
 pub struct SecretKey {
     params: &'static Params,
@@ -76,25 +86,32 @@ impl fmt::Debug for SecretKey {
 }
 
 impl Params {
+    /// Size of a public key, in bytes.
     pub const fn public_key_len(&self) -> usize {
         self.m * self.bits / 8 * (self.n * (self.n + 1) / 2)
     }
 
+    /// Size of a secret key, in bytes.
     pub const fn secret_key_len(&self) -> usize {
         let (v, m) = (self.n - self.m, self.m);
         SEED_LEN + v * self.bits / 8 * m + m * self.bits / 8 * (v * (v + 1) / 2 + v * m)
     }
 
+    /// Size of a signature, in bytes. It's the same for all messages.
     pub const fn signature_len(&self) -> usize {
         self.n * self.bits / 8 + SALT_LEN
     }
 
+    /// Creates a new key pair. You can use `rand::rng()` as the random generator.
     pub fn keypair(&'static self, rng: &mut (impl CryptoRng + ?Sized)) -> (PublicKey, SecretKey) {
         let mut seed = [0; SEED_LEN];
         rng.fill_bytes(&mut seed);
         self.keypair_from_seed(&seed)
     }
 
+    /// Creates a key pair from a seed. With the same variant, the same seed always gives the same keys.
+    ///
+    /// Get the seed from a secure random generator such as `rand::rng()`, and keep it private: anyone who has it can sign.
     pub fn keypair_from_seed(&'static self, seed: &[u8; SEED_LEN]) -> (PublicKey, SecretKey) {
         let (v, o, mb) = (self.n - self.m, self.m, self.m * self.bits / 8);
         let h = Shake256::default().chain(seed).finalize_boxed(PK_SEED_LEN + v * self.bits / 8 * o);
@@ -173,6 +190,9 @@ fn add_quadratic_map(
 }
 
 impl PublicKey {
+    /// Loads a public key that was saved with [`as_bytes`](Self::as_bytes).
+    ///
+    /// It only checks the size, so make sure that you got the key from someone you trust.
     pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != params.public_key_len() {
             return Err(Error::InvalidLength);
@@ -180,14 +200,17 @@ impl PublicKey {
         Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
     }
 
+    /// The key as bytes, so you can save it or send it. The `pqov` library uses the same format.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 
+    /// The variant this key is for.
     pub fn params(&self) -> &'static Params {
         self.params
     }
 
+    /// Checks the signature of a message. Only trust the message if you get `Ok(())`.
     pub fn verify(&self, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
         let p = self.params;
         if sig.len() != p.signature_len() {
@@ -208,6 +231,9 @@ impl PublicKey {
 }
 
 impl SecretKey {
+    /// Loads a secret key that was saved with [`as_bytes`](Self::as_bytes).
+    ///
+    /// It only checks the size, not that the key works.
     pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != params.secret_key_len() {
             return Err(Error::InvalidLength);
@@ -215,19 +241,26 @@ impl SecretKey {
         Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
     }
 
+    /// The whole key as bytes, so you can save it. Expanded keys in the `pqov` library use the same format.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 
-    /// The key pair can be rebuilt from it, with [`Params::keypair_from_seed`].
+    /// 32 bytes that you can save instead of the whole key. Keep them private too.
+    ///
+    /// To get both keys back, use [`Params::keypair_from_seed`] with the same variant.
     pub fn seed(&self) -> &[u8; SEED_LEN] {
         self.bytes.first_chunk().unwrap()
     }
 
+    /// The variant this key is for.
     pub fn params(&self) -> &'static Params {
         self.params
     }
 
+    /// Signs a message. You only get the signature, so send the message along with it.
+    ///
+    /// If you sign the same message twice, the signatures are different, but both are valid.
     pub fn sign(&self, msg: &[u8], rng: &mut (impl CryptoRng + ?Sized)) -> Result<Vec<u8>, Error> {
         let p = self.params;
         let (v, o, mb) = (p.n - p.m, p.m, p.m * p.bits / 8);
