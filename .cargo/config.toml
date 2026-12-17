@@ -1,0 +1,3 @@
+[target.wasm32-wasip1]
+runner = "wasmtime -W wide-arithmetic=y"
+rustflags = ["-C", "target-feature=+simd128,+relaxed-simd,+wide-arithmetic"]
