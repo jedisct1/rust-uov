@@ -1,4 +1,4 @@
-//! UOV (Unbalanced Oil and Vinegar) signatures, classic variant.
+#![doc = include_str!("../README.md")]
 
 use aes::Aes128;
 use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};

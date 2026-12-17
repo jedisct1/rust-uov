@@ -1,4 +1,4 @@
-# <img src="logo.png" width="160" alt="Fast and short UOV signatures for Rust">
+# <img src="https://raw.githubusercontent.com/jedisct1/rust-uov/master/logo.png" width="160" alt="Fast and short UOV signatures for Rust">
 
 Need to migrate from P-256 to post-quantum signatures without bloated sizes and high CPU usage? [UOV](https://www.uovsig.org) might be for you.
 
@@ -33,6 +33,7 @@ let rng = &mut rand::rng();
 let (pk, sk) = uov_signatures::UOV_IS.keypair(rng);
 let sig = sk.sign(b"hello", rng)?;
 pk.verify(b"hello", &sig)?;
+# Ok::<(), uov_signatures::Error>(())
 ```
 
 Randomness comes from any `rand_core::CryptoRng`, which is available in any project already using the `rand` crate.
