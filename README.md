@@ -56,8 +56,6 @@ Secret keys are large, but you can store only the 32 bytes returned by `sk.seed(
 
 All of them are pure Rust implementations. WebAssembly builds were compiled with `RUSTFLAGS="-C target-feature=+relaxed-simd"`.
 
-![Signatures and verifications per second on an Apple M4](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/m4.svg)
-
 ![Signatures and verifications per second on an AMD Zen 5](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/zen5.svg)
 
 ![Signatures and verifications per second in WebAssembly, on an AMD Zen 4](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/webassembly.svg)
