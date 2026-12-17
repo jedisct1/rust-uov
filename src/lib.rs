@@ -61,6 +61,35 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// A hash function with an output of any size (a XOF), to use instead of SHAKE256.
+///
+/// It also hashes the secret seed, so it has to be a cryptographic one that runs in constant time.
+///
+/// BLAKE3, KT128, SHAKE128 and TurboSHAKE128 are strong enough for NIST level 1.
+/// For levels 3 and 5, use TurboSHAKE256 or KT256.
+///
+/// There's an example for BLAKE3 in the [introduction](crate#large-messages).
+pub trait Xof: Clone + Default {
+    /// Adds more data to hash.
+    fn update(&mut self, data: &[u8]);
+
+    /// Fills the whole buffer with the hash.
+    fn finalize(self, out: &mut [u8]);
+}
+
+#[derive(Clone, Default)]
+struct DefaultXof(Shake256);
+
+impl Xof for DefaultXof {
+    fn update(&mut self, data: &[u8]) {
+        self.0.update(data);
+    }
+
+    fn finalize(self, out: &mut [u8]) {
+        self.0.finalize_xof_into(out);
+    }
+}
+
 /// The key that verifies signatures. You can share it with anyone.
 ///
 /// Load it once and keep it.
@@ -237,6 +266,11 @@ impl PublicKey {
 
     /// Checks the signature of a message. Only trust the message if you get `Ok(())`.
     pub fn verify(&self, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
+        self.verify_with_xof::<DefaultXof>(msg, sig)
+    }
+
+    /// Checks a signature made by [`SecretKey::sign_with_xof`] with the same XOF.
+    pub fn verify_with_xof<X: Xof>(&self, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
         let p = self.params;
         if sig.len() != p.signature_len() {
             return Err(Error::InvalidLength);
@@ -250,7 +284,11 @@ impl PublicKey {
         let rows = rows.chain((v..n).map(|i| (i, i..n)));
         let mut y = vec![0; mb];
         add_quadratic_map(&w, n, &self.bytes, rows, &mut y);
-        let digest = Shake256::default().chain(msg).chain(salt).finalize_boxed(mb);
+        let mut h = X::default();
+        h.update(msg);
+        h.update(salt);
+        let mut digest = vec![0; mb];
+        h.finalize(&mut digest);
         if ct_codecs::verify(&y, &digest) { Ok(()) } else { Err(Error::InvalidSignature) }
     }
 }
@@ -298,6 +336,17 @@ impl SecretKey {
     ///
     /// If you sign the same message twice, the signatures are different, but both are valid.
     pub fn sign(&self, msg: &[u8], rng: &mut (impl CryptoRng + ?Sized)) -> Result<Vec<u8>, Error> {
+        self.sign_with_xof::<DefaultXof>(msg, rng)
+    }
+
+    /// Signs a message with another XOF than SHAKE256, such as BLAKE3 or KT128.
+    ///
+    /// The signature can only be verified by [`PublicKey::verify_with_xof`] with the same XOF.
+    pub fn sign_with_xof<X: Xof>(
+        &self,
+        msg: &[u8],
+        rng: &mut (impl CryptoRng + ?Sized),
+    ) -> Result<Vec<u8>, Error> {
         let p = self.params;
         let (v, o, mb) = (p.n - p.m, p.m, p.m * p.bits / 8);
         let vb = v * p.bits / 8;
@@ -308,12 +357,18 @@ impl SecretKey {
         let mut salt = [0; SALT_LEN];
         rng.fill_bytes(&mut salt);
 
-        let h = Shake256::default().chain(msg).chain(salt);
-        let y = h.clone().finalize_boxed(mb);
-        let h = h.chain(seed);
+        let mut h = X::default();
+        h.update(msg);
+        h.update(&salt);
+        let mut y = vec![0; mb];
+        h.clone().finalize(&mut y);
+        h.update(seed);
 
         for ctr in 0..u8::MAX {
-            let mut vinegar_bytes = h.clone().chain([ctr]).finalize_boxed(vb);
+            let mut h = h.clone();
+            h.update(&[ctr]);
+            let mut vinegar_bytes = vec![0; vb];
+            h.finalize(&mut vinegar_bytes);
             let vinegar = Multipliers::new(backend, &vinegar_bytes);
 
             // L * x = y - v^T * P1 * v, where L = v^T * S

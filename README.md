@@ -62,6 +62,43 @@ This is the `pkc` format from the specification.
 
 Load a compressed key once and cache it to avoid the decompression overhead.
 
+### Large messages
+
+When a message is large, most of the time is spent hashing it with SHAKE256.
+
+So you can use a faster XOF instead, such as BLAKE3 or KT128. There's almost nothing to gain with short messages.
+
+All you need is to implement the `Xof` trait. Here's how to do it for BLAKE3:
+
+```rust
+use uov_signatures::{UOV_IS, Xof};
+
+#[derive(Clone, Default)]
+struct Blake3(blake3::Hasher);
+
+impl Xof for Blake3 {
+    fn update(&mut self, data: &[u8]) {
+        self.0.update(data);
+    }
+
+    fn finalize(self, out: &mut [u8]) {
+        self.0.finalize_xof().fill(out);
+    }
+}
+
+let rng = &mut rand::rng();
+let (pk, sk) = UOV_IS.keypair(rng);
+let sig = sk.sign_with_xof::<Blake3>(b"hello", rng)?;
+pk.verify_with_xof::<Blake3>(b"hello", &sig)?;
+assert!(pk.verify(b"hello", &sig).is_err());
+# Ok::<(), uov_signatures::Error>(())
+```
+
+BLAKE3 and KT128 are strong enough for `UOV_IS` and `UOV_IP`.
+With `UOV_III` and `UOV_V`, use TurboSHAKE256 or KT256.
+
+You can keep the same keys, but these signatures can only be verified with the same XOF, so other UOV libraries won't accept them.
+
 ## Variants
 
 | Name      | Security level |      Public key | Compressed public key | Signature |
