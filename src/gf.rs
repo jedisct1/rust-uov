@@ -6,10 +6,13 @@ use core::hint::black_box;
 mod neon;
 #[cfg(any(
     all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"),
+    target_arch = "wasm32",
     target_arch = "x86_64"
 ))]
 mod simd;
 mod solve;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
 #[cfg(target_arch = "x86_64")]
 mod x86;
 
@@ -104,6 +107,12 @@ impl Backend {
             backend!(neon::Gf16, "neon")
         } else {
             backend!(neon::Gf256, "neon")
+        }]);
+        #[cfg(target_arch = "wasm32")]
+        let backends = backends.chain([if bits == 4 {
+            backend!(wasm::Simd128<4>, "simd128")
+        } else {
+            backend!(wasm::Simd128<8>, "simd128")
         }]);
         backends.chain([if bits == 4 { backend!(Portable<4>) } else { backend!(Portable<8>) }])
     }
