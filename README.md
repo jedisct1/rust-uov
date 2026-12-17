@@ -17,7 +17,9 @@ And that makes a big difference for [JWTs sent with every HTTP request](https://
 
 After base64url encoding, a `UOV_IS` signature takes up 128 characters, compared to 3,227 for ML-DSA-44.
 
-The trade-off is a large public key (412,160 bytes for `UOV_IS`). But in many real-world scenarios, a verifier can cache the public key and reuse it until the key rotates.
+The trade-off is a large public key: 66,576 bytes for `UOV_IS`, once compressed.
+
+But a verifier only has to load it once, and can reuse it until the key rotates.
 
 This compact, portable implementation is faster than the optimized `pqov` reference code in C on every CPU I tested.
 
@@ -42,14 +44,32 @@ Keys can be exported with `as_bytes()` and imported with `PublicKey::from_bytes`
 
 Secret keys are large, but you can store only the 32 bytes returned by `sk.seed()`, and get the same key pair back with `keypair_from_seed`.
 
+### Compressed public keys
+
+Compressed public keys are 6 to 7 times smaller, and you get exactly the same key back when you load them:
+
+```rust
+use uov_signatures::{PublicKey, UOV_IS};
+
+let (pk, sk) = UOV_IS.keypair(&mut rand::rng());
+let compressed = sk.compressed_public_key();
+let restored = PublicKey::from_bytes(&UOV_IS, &compressed)?;
+assert_eq!(restored, pk);
+# Ok::<(), uov_signatures::Error>(())
+```
+
+This is the `pkc` format from the specification.
+
+Load a compressed key once and cache it to avoid the decompression overhead.
+
 ## Variants
 
-| Name      | Security level |      Public key | Signature |
-| :-------- | :------------: | --------------: | --------: |
-| `UOV_IS`  |  NIST level 1  |   412,160 bytes |  96 bytes |
-| `UOV_IP`  |  NIST level 1  |   321,300 bytes | 135 bytes |
-| `UOV_III` |  NIST level 3  | 1,347,912 bytes | 209 bytes |
-| `UOV_V`   |  NIST level 5  | 3,232,320 bytes | 275 bytes |
+| Name      | Security level |      Public key | Compressed public key | Signature |
+| :-------- | :------------: | --------------: | --------------------: | --------: |
+| `UOV_IS`  |  NIST level 1  |   412,160 bytes |          66,576 bytes |  96 bytes |
+| `UOV_IP`  |  NIST level 1  |   321,300 bytes |          46,591 bytes | 135 bytes |
+| `UOV_III` |  NIST level 3  | 1,347,912 bytes |         189,232 bytes | 209 bytes |
+| `UOV_V`   |  NIST level 5  | 3,232,320 bytes |         446,992 bytes | 275 bytes |
 
 `UOV_IS` is generally the only variant you need.
 

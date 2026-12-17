@@ -56,10 +56,14 @@ impl TryRng for Drbg {
 
 impl TryCryptoRng for Drbg {}
 
-fn rsp_digest(p: &'static Params) -> String {
+/// Digests of the official test vectors, for both public key formats.
+fn rsp_digests(p: &'static Params) -> [String; 2] {
     let hex = |bytes: &[u8]| Hex::encode_to_string(bytes).unwrap().to_ascii_uppercase();
-    let mut rsp = hmac_sha256::Hash::new();
-    rsp.update(format!("# {}\n\n", p.name));
+    let mut rsps = ["classic", "pkc"].map(|variant| {
+        let mut rsp = hmac_sha256::Hash::new();
+        rsp.update(format!("# {}\n\n", p.name.replace("classic", variant)));
+        rsp
+    });
     let mut entropy = Drbg::new(&core::array::from_fn(|i| i as u8));
     for count in 0..100 {
         let mut seed = [0; 48];
@@ -72,30 +76,52 @@ fn rsp_digest(p: &'static Params) -> String {
         let sig = sk.sign(&msg, &mut rng).unwrap();
         pk.verify(&msg, &sig).unwrap();
         let sm = [&msg[..], &sig].concat();
-        rsp.update(format!(
-            "count = {count}\nseed = {}\nmlen = {}\nmsg = {}\npk = {}\nsk = {}\nsmlen = {}\nsm = {}\n\n",
-            hex(&seed),
-            msg.len(),
-            hex(&msg),
-            hex(pk.as_bytes()),
-            hex(sk.as_bytes()),
-            sm.len(),
-            hex(&sm),
-        ));
+        for (rsp, pk) in rsps.iter_mut().zip([pk.as_bytes(), &sk.compressed_public_key()]) {
+            rsp.update(format!(
+                "count = {count}\nseed = {}\nmlen = {}\nmsg = {}\npk = {}\nsk = {}\nsmlen = {}\nsm = {}\n\n",
+                hex(&seed),
+                msg.len(),
+                hex(&msg),
+                hex(pk),
+                hex(sk.as_bytes()),
+                sm.len(),
+                hex(&sm),
+            ));
+        }
     }
-    Hex::encode_to_string(rsp.finalize()).unwrap()
+    rsps.map(|rsp| Hex::encode_to_string(rsp.finalize()).unwrap())
 }
 
 macro_rules! kat {
-    ($name:ident, $params:expr, $digest:literal) => {
+    ($name:ident, $params:expr, $classic:literal, $pkc:literal) => {
         #[test]
         fn $name() {
-            assert_eq!(rsp_digest(&$params), $digest);
+            assert_eq!(rsp_digests(&$params), [$classic, $pkc]);
         }
     };
 }
 
-kat!(kat_is, UOV_IS, "009a5a002c1e385055e596cb1d2a5100718770378255a15fa08884f6cb84e00d");
-kat!(kat_ip, UOV_IP, "0ff65c2284215009dfecf873128d6dafa35d4b73d1873da27c9eb87a36a478dd");
-kat!(kat_iii, UOV_III, "908facfe4f24e549693cbb67507c14a07fab8f0f8cf5d654998a19d27567eecc");
-kat!(kat_v, UOV_V, "5bb6ce23a48242e941ed39a28df90d600f5c7b8a00f4150eba04a778d6f2eda9");
+kat!(
+    kat_is,
+    UOV_IS,
+    "009a5a002c1e385055e596cb1d2a5100718770378255a15fa08884f6cb84e00d",
+    "5a8219aaed55759825e86b78991fcb25d09985aaa9ffbb0001b2e6e0c9c5a944"
+);
+kat!(
+    kat_ip,
+    UOV_IP,
+    "0ff65c2284215009dfecf873128d6dafa35d4b73d1873da27c9eb87a36a478dd",
+    "cf1de4ef6b4ec3476b36889b355423fa1dc01f18853d239fea5925028153f592"
+);
+kat!(
+    kat_iii,
+    UOV_III,
+    "908facfe4f24e549693cbb67507c14a07fab8f0f8cf5d654998a19d27567eecc",
+    "a03105ede4ed28ab5fea8d477768066022da2a5fc81341b1b300c791ef7ac288"
+);
+kat!(
+    kat_v,
+    UOV_V,
+    "5bb6ce23a48242e941ed39a28df90d600f5c7b8a00f4150eba04a778d6f2eda9",
+    "7f15d71bafdf154dbd2fe2daacf1307179d905434a21f58009e5dc4deb17bdcd"
+);

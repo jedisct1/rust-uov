@@ -63,7 +63,9 @@ impl std::error::Error for Error {}
 
 /// The key that verifies signatures. You can share it with anyone.
 ///
-/// Loading it takes about as long as verifying a signature, so load it once and keep it.
+/// Load it once and keep it.
+///
+/// Loading it takes about as long as verifying a signature, and longer if it's compressed, especially in WebAssembly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicKey {
     params: &'static Params,
@@ -91,10 +93,30 @@ impl Params {
         self.m * self.bits / 8 * (self.n * (self.n + 1) / 2)
     }
 
+    /// Size of a compressed public key, in bytes.
+    pub const fn compressed_public_key_len(&self) -> usize {
+        PK_SEED_LEN + self.public_key_len() - self.p12_len()
+    }
+
+    const fn p12_len(&self) -> usize {
+        let v = self.n - self.m;
+        self.m * self.bits / 8 * (v * (v + 1) / 2 + v * self.m)
+    }
+
+    fn expand_p12(&self, pk_seed: &[u8; PK_SEED_LEN]) -> AlignedBytes {
+        let mut pk = AlignedBytes::new(self.public_key_len(), &[]);
+        let (blocks, _) =
+            Array::slice_as_chunks_mut(&mut pk[..self.p12_len().next_multiple_of(16)]);
+        for (ctr, block) in blocks.iter_mut().enumerate() {
+            *block = (ctr as u128).to_be_bytes().into();
+        }
+        Aes128::new(pk_seed.into()).encrypt_blocks(blocks);
+        pk
+    }
+
     /// Size of a secret key, in bytes.
     pub const fn secret_key_len(&self) -> usize {
-        let (v, m) = (self.n - self.m, self.m);
-        SEED_LEN + v * self.bits / 8 * m + m * self.bits / 8 * (v * (v + 1) / 2 + v * m)
+        SEED_LEN + (self.n - self.m) * self.bits / 8 * self.m + self.p12_len()
     }
 
     /// Size of a signature, in bytes. It's the same for all messages.
@@ -117,14 +139,8 @@ impl Params {
         let h = Shake256::default().chain(seed).finalize_boxed(PK_SEED_LEN + v * self.bits / 8 * o);
         let (pk_seed, o_bytes) = h.split_first_chunk().unwrap();
         let p1_len = mb * (v * (v + 1) / 2);
-        let p12_len = p1_len + mb * v * o;
-        let mut pk = AlignedBytes::new(self.public_key_len(), &[]);
-        let (blocks, _) = Array::slice_as_chunks_mut(&mut pk[..p12_len.next_multiple_of(16)]);
-        for (ctr, block) in blocks.iter_mut().enumerate() {
-            *block = (ctr as u128).to_be_bytes().into();
-        }
-        Aes128::new(pk_seed.into()).encrypt_blocks(blocks);
-        let (p12, p3) = pk.split_at_mut(p12_len);
+        let mut pk = self.expand_p12(pk_seed);
+        let (p12, p3) = pk.split_at_mut(self.p12_len());
         let (p1, p2) = p12.split_at(p1_len);
 
         let backend = Backend::available(self.bits).next().unwrap();
@@ -190,17 +206,26 @@ fn add_quadratic_map(
 }
 
 impl PublicKey {
-    /// Loads a public key that was saved with [`as_bytes`](Self::as_bytes).
+    /// Loads a public key, compressed or not.
     ///
     /// It only checks the size, so make sure that you got the key from someone you trust.
     pub fn from_bytes(params: &'static Params, bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.len() != params.public_key_len() {
+        let bytes = if bytes.len() == params.public_key_len() {
+            AlignedBytes::new(bytes.len(), &[bytes])
+        } else if bytes.len() == params.compressed_public_key_len() {
+            let (pk_seed, p3) = bytes.split_first_chunk().unwrap();
+            let mut pk = params.expand_p12(pk_seed);
+            pk[params.p12_len()..].copy_from_slice(p3);
+            pk
+        } else {
             return Err(Error::InvalidLength);
-        }
-        Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
+        };
+        Ok(Self { params, bytes })
     }
 
-    /// The key as bytes, so you can save it or send it. The `pqov` library uses the same format.
+    /// The whole key as bytes, so you can save it or send it. The `pqov` library uses the same format.
+    ///
+    /// Use [`SecretKey::compressed_public_key`] if you want something smaller.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -251,6 +276,17 @@ impl SecretKey {
     /// To get both keys back, use [`Params::keypair_from_seed`] with the same variant.
     pub fn seed(&self) -> &[u8; SEED_LEN] {
         self.bytes.first_chunk().unwrap()
+    }
+
+    /// The public key in a much smaller format, so it's faster to send.
+    ///
+    /// Load it with [`PublicKey::from_bytes`].
+    ///
+    /// It's created again from the seed every time, so call this once and keep the result.
+    pub fn compressed_public_key(&self) -> Vec<u8> {
+        let (pk, _) = self.params.keypair_from_seed(self.seed());
+        let pk_seed = Shake256::default().chain(self.seed()).finalize_boxed(PK_SEED_LEN);
+        [&pk_seed, &pk.bytes[self.params.p12_len()..]].concat()
     }
 
     /// The variant this key is for.
@@ -309,9 +345,9 @@ mod tests {
         let rng = &mut rand::rng();
         for p in [&UOV_IS, &UOV_IP, &UOV_III, &UOV_V] {
             let (pk, sk) = p.keypair(rng);
-            assert!(p.keypair_from_seed(sk.seed()).0 == pk);
             let pk = PublicKey::from_bytes(p, pk.as_bytes()).unwrap();
             let sk = SecretKey::from_bytes(p, sk.as_bytes()).unwrap();
+            assert!(PublicKey::from_bytes(p, &sk.compressed_public_key()).unwrap() == pk);
             let mut sig = sk.sign(b"", rng).unwrap();
             assert_eq!(pk.verify(b"", &sig), Ok(()));
             assert_eq!(pk.verify(b"x", &sig), Err(InvalidSignature));
@@ -325,7 +361,9 @@ mod tests {
             for diff in [-1, 1] {
                 let wrong = |len: usize| &zeros[..len.wrapping_add_signed(diff)];
                 assert_eq!(pk.verify(b"", wrong(p.signature_len())), Err(InvalidLength));
-                assert_eq!(PublicKey::from_bytes(p, wrong(p.public_key_len())), Err(InvalidLength));
+                for len in [p.public_key_len(), p.compressed_public_key_len()] {
+                    assert_eq!(PublicKey::from_bytes(p, wrong(len)), Err(InvalidLength));
+                }
                 let sk = SecretKey::from_bytes(p, wrong(p.secret_key_len()));
                 assert_eq!(sk.unwrap_err(), InvalidLength);
             }
