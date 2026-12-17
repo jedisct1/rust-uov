@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 442"
+     role="img" aria-labelledby="title" aria-describedby="desc"
+     font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif' font-size="14">
+  <title id="title">AMD Zen 5</title>
+  <desc id="desc">Operations per second on one core, higher is better. UOV_IS - Sign: 124,530, Verify: 185,820. UOV_IP - Sign: 178,910, Verify: 213,840. ECDSA-P256 - Sign: 28,660, Verify: 8,800. FN-DSA-512 - Sign: 7,920, Verify: 123,280. ML-DSA-44 - Sign: 4,400, Verify: 35,670. RSA-3072 - Sign: 338, Verify: 12,830. RSA-4096 - Sign: 162.41, Verify: 7,330.</desc>
+  <rect width="800" height="442" rx="12" fill="#ffffff"/>
+  <text x="24" y="35" fill="#191919" font-size="20" font-weight="600">AMD Zen 5</text>
+  <text x="24" y="58" fill="#666666">Operations per second on one core, higher is better</text>
+  <rect x="146" y="78" width="14" height="14" rx="3" fill="#257de0"/>
+  <text x="168" y="85" fill="#191919" dominant-baseline="central">Sign</text>
+  <rect x="224" y="78" width="14" height="14" rx="3" fill="#f47230"/>
+  <text x="246" y="85" fill="#191919" dominant-baseline="central">Verify</text>
+  <line x1="146" y1="108" x2="146" y2="422" stroke="#b8b8b8" stroke-width="1"/>
+  <text x="134" y="127" fill="#191919" text-anchor="end" dominant-baseline="central">UOV_IS</text>
+  <path d="M 146 112 H 468.117 A 4 4 0 0 1 472.117 116 V 122 A 4 4 0 0 1 468.117 126 H 146 Z" fill="#257de0"/>
+  <text x="480.117" y="119" fill="#666666" dominant-baseline="central">125K</text>
+  <path d="M 146 128 H 628.622 A 4 4 0 0 1 632.622 132 V 138 A 4 4 0 0 1 628.622 142 H 146 Z" fill="#f47230"/>
+  <text x="640.622" y="135" fill="#666666" dominant-baseline="central">186K</text>
+  <text x="134" y="173" fill="#191919" text-anchor="end" dominant-baseline="central">UOV_IP</text>
+  <path d="M 146 158 H 610.526 A 4 4 0 0 1 614.526 162 V 168 A 4 4 0 0 1 610.526 172 H 146 Z" fill="#257de0"/>
+  <text x="622.526" y="165" fill="#666666" dominant-baseline="central">179K</text>
+  <path d="M 146 174 H 702.000 A 4 4 0 0 1 706.000 178 V 184 A 4 4 0 0 1 702.000 188 H 146 Z" fill="#f47230"/>
+  <text x="714.000" y="181" fill="#666666" dominant-baseline="central">214K</text>
+  <text x="134" y="219" fill="#191919" text-anchor="end" dominant-baseline="central">ECDSA-P256</text>
+  <path d="M 146 204 H 217.054 A 4 4 0 0 1 221.054 208 V 214 A 4 4 0 0 1 217.054 218 H 146 Z" fill="#257de0"/>
+  <text x="229.054" y="211" fill="#666666" dominant-baseline="central">28.7K</text>
+  <path d="M 146 220 H 165.045 A 4 4 0 0 1 169.045 224 V 230 A 4 4 0 0 1 165.045 234 H 146 Z" fill="#f47230"/>
+  <text x="177.045" y="227" fill="#666666" dominant-baseline="central">8.8K</text>
+  <text x="134" y="265" fill="#191919" text-anchor="end" dominant-baseline="central">FN-DSA-512</text>
+  <path d="M 146 250 H 162.741 A 4 4 0 0 1 166.741 254 V 260 A 4 4 0 0 1 162.741 264 H 146 Z" fill="#257de0"/>
+  <text x="174.741" y="257" fill="#666666" dominant-baseline="central">7.92K</text>
+  <path d="M 146 266 H 464.843 A 4 4 0 0 1 468.843 270 V 276 A 4 4 0 0 1 464.843 280 H 146 Z" fill="#f47230"/>
+  <text x="476.843" y="273" fill="#666666" dominant-baseline="central">123K</text>
+  <text x="134" y="311" fill="#191919" text-anchor="end" dominant-baseline="central">ML-DSA-44</text>
+  <path d="M 146 296 H 153.523 A 4 4 0 0 1 157.523 300 V 306 A 4 4 0 0 1 153.523 310 H 146 Z" fill="#257de0"/>
+  <text x="165.523" y="303" fill="#666666" dominant-baseline="central">4.4K</text>
+  <path d="M 146 312 H 235.412 A 4 4 0 0 1 239.412 316 V 322 A 4 4 0 0 1 235.412 326 H 146 Z" fill="#f47230"/>
+  <text x="247.412" y="319" fill="#666666" dominant-baseline="central">35.7K</text>
+  <text x="134" y="357" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-3072</text>
+  <rect x="146" y="342" width="2" height="14" fill="#257de0"/>
+  <text x="156" y="349" fill="#666666" dominant-baseline="central">338</text>
+  <path d="M 146 358 H 175.599 A 4 4 0 0 1 179.599 362 V 368 A 4 4 0 0 1 175.599 372 H 146 Z" fill="#f47230"/>
+  <text x="187.599" y="365" fill="#666666" dominant-baseline="central">12.8K</text>
+  <text x="134" y="403" fill="#191919" text-anchor="end" dominant-baseline="central">RSA-4096</text>
+  <rect x="146" y="388" width="2" height="14" fill="#257de0"/>
+  <text x="156" y="395" fill="#666666" dominant-baseline="central">162</text>
+  <path d="M 146 404 H 161.196 A 4 4 0 0 1 165.196 408 V 414 A 4 4 0 0 1 161.196 418 H 146 Z" fill="#f47230"/>
+  <text x="173.196" y="411" fill="#666666" dominant-baseline="central">7.33K</text>
+</svg>

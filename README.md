@@ -51,3 +51,21 @@ Secret keys are large, but you can store only the 32 bytes returned by `sk.seed(
 | `UOV_V`   |  NIST level 5  | 3,232,320 bytes | 275 bytes |
 
 `UOV_IS` is generally the only variant you need.
+
+## Benchmarks
+
+These graphs compare UOV at NIST level 1 with other signature schemes of similar strength.
+
+ECDSA and RSA are here for reference, but unlike the others, they don't resist quantum computers.
+
+All of them are pure Rust implementations.
+
+![Signatures and verifications per second on an Apple M4](graphs/m4.svg)
+
+![Signatures and verifications per second on an AMD Zen 5](graphs/zen5.svg)
+
+![Signatures and verifications per second in WebAssembly, on an AMD Zen 4](graphs/webassembly.svg)
+
+WebAssembly builds always use SIMD. On x86_64, they run even faster if you compile your application with `RUSTFLAGS="-C target-feature=+relaxed-simd"`, like we did here.
+
+![Signature sizes in bytes](graphs/signature-size.svg)

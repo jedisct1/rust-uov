@@ -8,23 +8,34 @@ use i8x16_swizzle as lookup;
 pub struct Simd128<const BITS: usize>;
 
 impl<const BITS: usize> Simd128<BITS> {
-    const POWERS: [[u8; 32]; BITS] = {
-        let mut tables = [[0; 32]; BITS];
+    const POWERS: [[u8; 32]; 8] = {
+        let mut tables = [[0; 32]; 8];
         let mut i = 0;
-        while i < BITS * 32 {
+        while i < 8 * 32 {
             let (bit, entry) = (i / 32, i % 32);
             let byte = if entry < 16 { entry } else { (entry - 16) << 4 };
-            let power = (1 << bit) * if BITS == 4 { 0x11 } else { 1 };
-            tables[bit][entry] = multiply(byte as u64, power, BITS) as u8;
+            let byte = if BITS == 4 { byte * 0x11 } else { byte };
+            tables[bit][entry] = multiply(1 << bit, byte as u64, BITS) as u8;
             i += 1;
         }
         tables
     };
 }
 
+/// Doing this 4 times transposes the rows. A loop is a lot slower.
+macro_rules! interleave {
+    ($x:ident, $($i:literal)*) => {
+        [$(
+            u8x16_shuffle::<0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23>($x[$i], $x[$i + 8]),
+            u8x16_shuffle::<8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31>($x[$i], $x[$i + 8]),
+        )*]
+    };
+}
+
 impl<const BITS: usize> Simd for Simd128<BITS> {
     const BITS: usize = BITS;
     const MULTIPLIER_LEN: usize = 32;
+    const BATCH: usize = 16;
     type Vector = [v128; 2];
     type Multiplier = [v128; 2]; // a lookup table for each half of a byte
     type Sum = v128;
@@ -32,17 +43,24 @@ impl<const BITS: usize> Simd for Simd128<BITS> {
 
     #[inline(always)]
     unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
-        for (&a, out) in elems.iter().zip(out.as_chunks_mut::<32>().0) {
-            let mut tables = [u8x16_splat(0); 2];
-            for (bit, power) in Self::POWERS.iter().enumerate() {
-                let bit = u8x16_splat(1 << bit);
-                let mask = u8x16_eq(v128_and(u8x16_splat(a), bit), bit);
-                let power = unsafe { Self::load_multiplier(power.as_ptr()) };
-                for (table, power) in tables.iter_mut().zip(power) {
-                    *table = v128_xor(*table, v128_and(power, mask));
+        for (elems, out) in elems.as_chunks::<16>().0.iter().zip(out.as_chunks_mut::<512>().0) {
+            let elems = unsafe { Self::load(elems.as_ptr()) };
+            for (half, powers) in Self::POWERS.as_chunks::<4>().0.iter().enumerate() {
+                let mut rows = [u8x16_splat(0); 16]; // elems times every value of the half
+                for (bit, power) in powers.iter().enumerate() {
+                    let power = unsafe { Self::load_multiplier(power.as_ptr()) };
+                    let product = unsafe { Self::mul_add(u8x16_splat(0), elems, power) };
+                    for i in 0..1 << bit {
+                        rows[i + (1 << bit)] = v128_xor(rows[i], product);
+                    }
+                }
+                for _ in 0..4 {
+                    rows = interleave!(rows, 0 1 2 3 4 5 6 7);
+                }
+                for (row, out) in rows.into_iter().zip(out.as_chunks_mut::<32>().0) {
+                    unsafe { v128_store(out.as_mut_ptr().add(16 * half).cast(), row) };
                 }
             }
-            unsafe { out.as_mut_ptr().cast::<[v128; 2]>().write_unaligned(tables) };
         }
     }
 
