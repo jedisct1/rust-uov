@@ -2,6 +2,7 @@
 
 use aes::Aes128;
 use aes::cipher::{Array, BlockCipherEncrypt, KeyInit};
+use aligned::AlignedBytes;
 use gf::{Backend, Multipliers};
 use rand_core::CryptoRng;
 use shake::Shake256;
@@ -9,6 +10,7 @@ use shake::digest::{ExtendableOutput, Update};
 use std::fmt;
 use std::ops::Range;
 
+mod aligned;
 mod gf;
 
 const SEED_LEN: usize = 32;
@@ -57,14 +59,14 @@ impl std::error::Error for Error {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublicKey {
     params: &'static Params,
-    bytes: Vec<u8>,
+    bytes: AlignedBytes,
 }
 
 /// Encoded like the expanded keys of pqov.
 #[derive(Clone)]
 pub struct SecretKey {
     params: &'static Params,
-    bytes: Vec<u8>,
+    bytes: AlignedBytes,
 }
 
 impl fmt::Debug for SecretKey {
@@ -99,15 +101,14 @@ impl Params {
         let (pk_seed, o_bytes) = h.split_first_chunk().unwrap();
         let p1_len = mb * (v * (v + 1) / 2);
         let p12_len = p1_len + mb * v * o;
-        let mut pk = Vec::with_capacity(self.public_key_len());
-        pk.resize(p12_len.next_multiple_of(16), 0);
-        let (blocks, _) = Array::slice_as_chunks_mut(&mut pk);
+        let mut pk = AlignedBytes::new(self.public_key_len(), &[]);
+        let (blocks, _) = Array::slice_as_chunks_mut(&mut pk[..p12_len.next_multiple_of(16)]);
         for (ctr, block) in blocks.iter_mut().enumerate() {
             *block = (ctr as u128).to_be_bytes().into();
         }
         Aes128::new(pk_seed.into()).encrypt_blocks(blocks);
-        pk.truncate(p12_len);
-        let (p1, p2) = pk.split_at(p1_len);
+        let (p12, p3) = pk.split_at_mut(p12_len);
+        let (p1, p2) = p12.split_at(p1_len);
 
         let backend = Backend::available(self.bits).next().unwrap();
         let o_mat = Multipliers::new(backend, o_bytes); // stored column by column
@@ -121,7 +122,7 @@ impl Params {
         }
 
         // S = a + P1^T * O
-        let mut sk = [seed, o_bytes, p1, &a].concat();
+        let mut sk = AlignedBytes::new(self.secret_key_len(), &[seed, o_bytes, p1, &a]);
         let s = &mut sk[SEED_LEN + o_bytes.len() + p1_len..];
         let mut column = Vec::with_capacity(v * mb);
         for (k, s_row) in s.chunks_mut(o * mb).enumerate() {
@@ -141,10 +142,13 @@ impl Params {
             }
             o_mat.mul_add(0, v, &column, ota_row, mb);
         }
+        let mut entries = p3.chunks_mut(mb);
         for r in 0..o {
-            for c in r..o {
-                let (rc, cr) = (&ota[(r * o + c) * mb..][..mb], &ota[(c * o + r) * mb..][..mb]);
-                pk.extend(rc.iter().zip(cr).map(|(x, y)| if r == c { *x } else { x ^ y }));
+            for (c, entry) in (r..o).zip(&mut entries) {
+                let (rc, cr) = (&ota[(r * o + c) * mb..], &ota[(c * o + r) * mb..]);
+                for ((out, x), y) in entry.iter_mut().zip(rc).zip(cr) {
+                    *out = if r == c { *x } else { x ^ y };
+                }
             }
         }
         (PublicKey { params: self, bytes: pk }, SecretKey { params: self, bytes: sk })
@@ -173,7 +177,7 @@ impl PublicKey {
         if bytes.len() != params.public_key_len() {
             return Err(Error::InvalidLength);
         }
-        Ok(Self { params, bytes: bytes.to_vec() })
+        Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -208,7 +212,7 @@ impl SecretKey {
         if bytes.len() != params.secret_key_len() {
             return Err(Error::InvalidLength);
         }
-        Ok(Self { params, bytes: bytes.to_vec() })
+        Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -244,7 +248,9 @@ impl SecretKey {
             let vinegar = Multipliers::new(backend, &vinegar_bytes);
 
             // L * x = y - v^T * P1 * v, where L = v^T * S
-            let mut l = vec![0; (o + 1) * mb];
+            let mut l = vec![0; (o + 1) * mb + 31];
+            let start = l.as_ptr().align_offset(32);
+            let l = &mut l[start..][..(o + 1) * mb];
             let (l_only, rhs) = l.split_at_mut(o * mb);
             // 16 rows at a time was the best compromise between M4 and Zen 4.
             for (i, s_rows) in s.chunks(16 * o * mb).enumerate() {
@@ -252,7 +258,7 @@ impl SecretKey {
             }
             rhs.copy_from_slice(&y);
             add_quadratic_map(&vinegar, v, p1, (0..v).map(|i| (i, i..v)), rhs);
-            let Some(x) = (backend.solve)(&mut l, mb) else { continue };
+            let Some(x) = (backend.solve)(l, mb) else { continue };
 
             Multipliers::new(backend, &x).mul_add(0, o, o_bytes, &mut vinegar_bytes, vb);
             return Ok([&vinegar_bytes[..], &x, &salt].concat());
