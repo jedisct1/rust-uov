@@ -60,12 +60,12 @@ ECDSA and RSA are here for reference, but unlike the others, they don't resist q
 
 All of them are pure Rust implementations.
 
-![Signatures and verifications per second on an Apple M4](graphs/m4.svg)
+![Signatures and verifications per second on an Apple M4](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/m4.svg)
 
-![Signatures and verifications per second on an AMD Zen 5](graphs/zen5.svg)
+![Signatures and verifications per second on an AMD Zen 5](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/zen5.svg)
 
-![Signatures and verifications per second in WebAssembly, on an AMD Zen 4](graphs/webassembly.svg)
+![Signatures and verifications per second in WebAssembly, on an AMD Zen 4](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/webassembly.svg)
 
 WebAssembly builds always use SIMD. On x86_64, they run even faster if you compile your application with `RUSTFLAGS="-C target-feature=+relaxed-simd"`, like we did here.
 
-![Signature sizes in bytes](graphs/signature-size.svg)
+![Signature sizes in bytes](https://raw.githubusercontent.com/jedisct1/rust-uov/master/graphs/signature-size.svg)
