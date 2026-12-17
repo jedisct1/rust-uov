@@ -1,9 +1,9 @@
 [package]
 name = "uov-signatures"
-version = "0.9.1"
+version = "0.9.2"
 edition = "2024"
 authors = ["Frank Denis <github@pureftpd.org>"]
-description = "UOV (Unbalanced Oil and Vinegar) post-quantum signatures, with NEON, AVX2 and GFNI acceleration"
+description = "UOV (Unbalanced Oil and Vinegar) post-quantum signatures, with NEON, AVX2, GFNI and WebAssembly SIMD acceleration"
 keywords = ["uov", "signature", "post-quantum", "multivariate", "pqc"]
 license = "MIT"
 repository = "https://github.com/jedisct1/rust-uov"
