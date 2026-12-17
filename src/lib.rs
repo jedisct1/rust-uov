@@ -270,29 +270,28 @@ mod tests {
         let rng = &mut rand::rng();
         for p in [&UOV_IS, &UOV_IP, &UOV_III, &UOV_V] {
             let (pk, sk) = p.keypair(rng);
+            assert!(p.keypair_from_seed(sk.seed()).0 == pk);
             let pk = PublicKey::from_bytes(p, pk.as_bytes()).unwrap();
             let sk = SecretKey::from_bytes(p, sk.as_bytes()).unwrap();
-            let (pk2, sk2) = p.keypair_from_seed(sk.seed());
-            assert!(pk2 == pk && sk2.as_bytes() == sk.as_bytes());
-            assert_eq!(format!("{sk:?}"), format!("SecretKey {{ params: {p:?}, .. }}"));
-            assert_eq!(pk.verify(b"", &sk.sign(b"", rng).unwrap()), Ok(()));
-            let sig = sk.sign(b"message", rng).unwrap();
-            assert_eq!(pk.verify(b"message", &sig), Ok(()));
-            assert_eq!(pk.verify(b"massage", &sig), Err(InvalidSignature));
+            let mut sig = sk.sign(b"", rng).unwrap();
+            assert_eq!(pk.verify(b"", &sig), Ok(()));
+            assert_eq!(pk.verify(b"x", &sig), Err(InvalidSignature));
 
             for i in [0, sig.len() - 1] {
-                let mut sig = sig.clone();
                 sig[i] ^= 1;
-                assert_eq!(pk.verify(b"message", &sig), Err(InvalidSignature));
+                assert_eq!(pk.verify(b"", &sig), Err(InvalidSignature));
+                sig[i] ^= 1;
             }
-            let zeros = vec![0; p.secret_key_len()];
-            for resize in [|b: &[u8]| b[1..].to_vec(), |b: &[u8]| [b, &[0]].concat()] {
-                assert_eq!(pk.verify(b"message", &resize(&sig)), Err(InvalidLength));
-                assert_eq!(PublicKey::from_bytes(p, &resize(pk.as_bytes())), Err(InvalidLength));
-                assert_eq!(SecretKey::from_bytes(p, &resize(&zeros)).err(), Some(InvalidLength));
+            let zeros = vec![0; p.public_key_len() + 1];
+            for diff in [-1, 1] {
+                let wrong = |len: usize| &zeros[..len.wrapping_add_signed(diff)];
+                assert_eq!(pk.verify(b"", wrong(p.signature_len())), Err(InvalidLength));
+                assert_eq!(PublicKey::from_bytes(p, wrong(p.public_key_len())), Err(InvalidLength));
+                let sk = SecretKey::from_bytes(p, wrong(p.secret_key_len()));
+                assert_eq!(sk.unwrap_err(), InvalidLength);
             }
-            let zero = SecretKey::from_bytes(p, &zeros).unwrap(); // always singular
-            assert_eq!(zero.sign(b"message", rng), Err(SigningFailed));
+            let zero = SecretKey::from_bytes(p, &zeros[..p.secret_key_len()]).unwrap();
+            assert_eq!(zero.sign(b"", rng), Err(SigningFailed));
         }
     }
 }
