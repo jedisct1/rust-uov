@@ -3,7 +3,7 @@
 Need to migrate from P-256 to post-quantum signatures without bloated sizes and high CPU usage? [UOV](https://www.uovsig.org) might be for you.
 
 This crate implements UOV (Unbalanced Oil and Vinegar), a post-quantum signature scheme, in pure Rust.
-It follows the [Round 3 specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/UOV_Specification_R3.pdf) from the NIST competition for additional signature schemes.
+It follows the [Round 3 specification](https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/UOV_Specification_R3.pdf) from the [NIST competition](https://csrc.nist.gov/projects/pqc-dig-sig/round-3-additional-signatures) for additional signature schemes.
 
 Introduced in 1999, UOV is one of the oldest post-quantum signature schemes and has been studied for over 25 years.
 
