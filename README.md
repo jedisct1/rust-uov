@@ -99,6 +99,15 @@ With `UOV_III` and `UOV_V`, use TurboSHAKE256 or KT256.
 
 You can keep the same keys, but these signatures can only be verified with the same XOF, so other UOV libraries won't accept them.
 
+### The `signature` traits
+
+If your code is generic over the traits of the [`signature`](https://crates.io/crates/signature) crate, version 3, enable the `signature3` feature:
+
+```toml
+[dependencies]
+uov-signatures = { version = "0", features = ["signature3"] }
+```
+
 ## Variants
 
 | Name      | Security level |      Public key | Compressed public key | Signature |

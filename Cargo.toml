@@ -11,11 +11,18 @@ repository = "https://github.com/jedisct1/rust-uov"
 categories = ["cryptography"]
 include = ["/LICENSE", "/logo.png", "/benches/**/*.rs", "/src/**/*.rs", "/tests/**/*.rs"]
 
+[package.metadata.docs.rs]
+features = ["signature3"]
+
 [dependencies]
 aes = "0.9.4"
 ct-codecs = "1.1.8"
 rand_core = "0.10.1"
 shake = "0.1.0"
+signature3 = { package = "signature", version = "3.0.0", optional = true, default-features = false, features = ["rand_core"] }
+
+[features]
+signature3 = ["dep:signature3"]
 
 [dev-dependencies]
 benchmark-simple = "0.2.1"

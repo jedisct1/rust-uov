@@ -12,6 +12,18 @@ use std::ops::Range;
 
 mod aligned;
 mod gf;
+#[cfg(feature = "signature3")]
+mod signature_traits;
+
+#[cfg(feature = "signature3")]
+pub use signature_traits::Signature;
+
+/// Crates used in our public API, so you can use the same versions.
+pub mod reexports {
+    pub use rand_core;
+    #[cfg(feature = "signature3")]
+    pub use signature3;
+}
 
 const SEED_LEN: usize = 32;
 const PK_SEED_LEN: usize = 16;
@@ -271,6 +283,10 @@ impl PublicKey {
 
     /// Checks a signature made by [`SecretKey::sign_with_xof`] with the same XOF.
     pub fn verify_with_xof<X: Xof>(&self, msg: &[u8], sig: &[u8]) -> Result<(), Error> {
+        self.verify_parts::<X>(&[msg], sig)
+    }
+
+    fn verify_parts<X: Xof>(&self, msg: &[&[u8]], sig: &[u8]) -> Result<(), Error> {
         let p = self.params;
         if sig.len() != p.signature_len() {
             return Err(Error::InvalidLength);
@@ -285,7 +301,7 @@ impl PublicKey {
         let mut y = vec![0; mb];
         add_quadratic_map(&w, n, &self.bytes, rows, &mut y);
         let mut h = X::default();
-        h.update(msg);
+        msg.iter().for_each(|part| h.update(part));
         h.update(salt);
         let mut digest = vec![0; mb];
         h.finalize(&mut digest);
@@ -347,6 +363,16 @@ impl SecretKey {
         msg: &[u8],
         rng: &mut (impl CryptoRng + ?Sized),
     ) -> Result<Vec<u8>, Error> {
+        let mut salt = [0; SALT_LEN];
+        rng.fill_bytes(&mut salt);
+        self.sign_with_salt::<X>(&[msg], &salt)
+    }
+
+    fn sign_with_salt<X: Xof>(
+        &self,
+        msg: &[&[u8]],
+        salt: &[u8; SALT_LEN],
+    ) -> Result<Vec<u8>, Error> {
         let p = self.params;
         let (v, o, mb) = (p.n - p.m, p.m, p.m * p.bits / 8);
         let vb = v * p.bits / 8;
@@ -354,12 +380,10 @@ impl SecretKey {
         let (seed, rest) = self.bytes.split_at(SEED_LEN);
         let (o_bytes, rest) = rest.split_at(vb * o);
         let (p1, s) = rest.split_at(mb * (v * (v + 1) / 2));
-        let mut salt = [0; SALT_LEN];
-        rng.fill_bytes(&mut salt);
 
         let mut h = X::default();
-        h.update(msg);
-        h.update(&salt);
+        msg.iter().for_each(|part| h.update(part));
+        h.update(salt);
         let mut y = vec![0; mb];
         h.clone().finalize(&mut y);
         h.update(seed);
@@ -385,7 +409,7 @@ impl SecretKey {
             let Some(x) = (backend.solve)(l, mb) else { continue };
 
             Multipliers::new(backend, &x).mul_add(0, o, o_bytes, &mut vinegar_bytes, vb);
-            return Ok([&vinegar_bytes[..], &x, &salt].concat());
+            return Ok([&vinegar_bytes[..], &x, salt].concat());
         }
         Err(Error::SigningFailed)
     }
