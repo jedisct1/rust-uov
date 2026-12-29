@@ -60,7 +60,8 @@ impl Verifier<Signature> for PublicKey {
 
 impl MultipartVerifier<Signature> for PublicKey {
     fn multipart_verify(&self, msg: &[&[u8]], sig: &Signature) -> Result<(), signature3::Error> {
-        self.verify_parts::<DefaultXof>(msg, &sig.0).map_err(|_| signature3::Error::new())
+        self.verify_parts::<DefaultXof>(msg, &sig.0)
+            .map_err(|_| signature3::Error::new())
     }
 }
 
@@ -81,7 +82,8 @@ impl RandomizedMultipartSigner<Signature> for SecretKey {
         msg: &[&[u8]],
     ) -> Result<Signature, signature3::Error> {
         let mut salt = [0; SALT_LEN];
-        rng.try_fill_bytes(&mut salt).map_err(|_| signature3::Error::new())?;
+        rng.try_fill_bytes(&mut salt)
+            .map_err(|_| signature3::Error::new())?;
         let sig = self.sign_with_salt::<DefaultXof>(msg, &salt);
         sig.map(Signature).map_err(|_| signature3::Error::new())
     }

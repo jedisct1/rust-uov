@@ -53,10 +53,22 @@ mod tests {
             assert_eq!(w, derive_preimage(&sk, &target, b"test").unwrap());
             assert_eq!(pk.eval(&w).unwrap(), target);
             assert_eq!(pk.eval(&w[1..]), Err(Error::InvalidLength));
-            assert_eq!(pk.eval(&vec![0; p.signature_len()]), Err(Error::InvalidLength));
-            assert_ne!(w, derive_preimage(&sk, &target, b"UOV-derive-preimage").unwrap());
-            assert_eq!(derive_preimage(&sk, &target, b""), Err(Error::InvalidLength));
-            assert_eq!(derive_preimage(&sk, &target[1..], b"test"), Err(Error::InvalidLength));
+            assert_eq!(
+                pk.eval(&vec![0; p.signature_len()]),
+                Err(Error::InvalidLength)
+            );
+            assert_ne!(
+                w,
+                derive_preimage(&sk, &target, b"UOV-derive-preimage").unwrap()
+            );
+            assert_eq!(
+                derive_preimage(&sk, &target, b""),
+                Err(Error::InvalidLength)
+            );
+            assert_eq!(
+                derive_preimage(&sk, &target[1..], b"test"),
+                Err(Error::InvalidLength)
+            );
 
             // Matching the msg || salt prefix of a signature must not reuse the vinegar vector.
             let msg = vec![0xcd; p.target_len() - SALT_LEN];

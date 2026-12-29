@@ -35,7 +35,15 @@ impl<S: Simd> super::Arithmetic for S {
         let last_row = rows.saturating_sub(1).saturating_mul(stride);
         assert!(rows == 0 || a.len() >= last_row.saturating_add(inner * S::MULTIPLIER_LEN));
         let (a, b, c) = (a.as_ptr(), b.as_ptr(), c.as_mut_ptr());
-        let p = Product { a, stride, b, inner, c, rows, row_len };
+        let p = Product {
+            a,
+            stride,
+            b,
+            inner,
+            c,
+            rows,
+            row_len,
+        };
         let mut pos = 0;
         while pos < row_len {
             // The last two vectors can overlap, so they have to be in the same call.
@@ -96,7 +104,11 @@ unsafe fn block<S: Simd, const N: usize, const R: usize, const P: usize>(
 ) {
     // Constant offsets are faster, but the last vector has to stay within the row.
     let at = |n: usize, row: *const u8| {
-        if n + 1 < N { row.wrapping_add(pos + n * S::WIDTH) } else { row.wrapping_add(last) }
+        if n + 1 < N {
+            row.wrapping_add(pos + n * S::WIDTH)
+        } else {
+            row.wrapping_add(last)
+        }
     };
     unsafe {
         let a = p.a.add(first_row * p.stride);
@@ -150,7 +162,10 @@ unsafe fn block<S: Simd, const N: usize, const R: usize, const P: usize>(
                 results[n] = S::reduce_add(sum, at(n, c));
             }
             for n in 0..N {
-                at(n, c).cast_mut().cast::<S::Reduced>().write_unaligned(results[n]);
+                at(n, c)
+                    .cast_mut()
+                    .cast::<S::Reduced>()
+                    .write_unaligned(results[n]);
             }
         }
     }

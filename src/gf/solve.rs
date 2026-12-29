@@ -48,7 +48,10 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
         columns[byte] ^= 1 << shift; // so that eliminating also scales the row
 
         let candidates = (unknowns - i).min(64 / A::BITS);
-        let window = row[..64 / A::BITS].iter().rev().fold(0, |w, &a| w << A::BITS | u64::from(a));
+        let window = row[..64 / A::BITS]
+            .iter()
+            .rev()
+            .fold(0, |w, &a| w << A::BITS | u64::from(a));
         let window = window & (u64::MAX >> (64 - candidates * A::BITS));
         let nonzeros = nonzero(window, A::BITS);
         let first = (nonzeros & nonzeros.wrapping_neg()) >> (A::BITS - 1);
@@ -58,12 +61,18 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
         // Read the whole table, to hide the pivot.
         let pivot = spread(window & mask(first, 0, A::BITS), A::BITS);
         let pivot = pivot & u64::from_le_bytes([elem_mask; 8]);
-        let inverse = inverses.iter().enumerate().fold(0, |inverse, (j, inverses)| {
-            let candidates = 0x0706_0504_0302_0100 + j as u64 * 0x0808_0808_0808_0808;
-            inverse | (inverses & !mask(nonzero(candidates ^ pivot, 8), 7, 8))
-        });
+        let inverse = inverses
+            .iter()
+            .enumerate()
+            .fold(0, |inverse, (j, inverses)| {
+                let candidates = 0x0706_0504_0302_0100 + j as u64 * 0x0808_0808_0808_0808;
+                inverse | (inverses & !mask(nonzero(candidates ^ pivot, 8), 7, 8))
+            });
         let scale = spread(inverse, A::BITS) & mask(*pick | 1, 0, A::BITS);
-        factors.iter_mut().zip(unpack(A::BITS, &scale.to_le_bytes())).for_each(|(a, b)| *a = b);
+        factors
+            .iter_mut()
+            .zip(unpack(A::BITS, &scale.to_le_bytes()))
+            .for_each(|(a, b)| *a = b);
 
         scaled.fill(0);
         let len = (unknowns + 1 - i).next_multiple_of(A::BATCH);
@@ -94,7 +103,14 @@ pub unsafe fn solve<A: Arithmetic>(l: &mut [u8], row_len: usize) -> Option<Vec<u
     let mut x: Vec<u8> = unpack(A::BITS, &l[unknowns * row_len..]).collect();
     for (i, &pick) in picks.iter().enumerate().rev() {
         let changes = (spread(x[i].into(), A::BITS) & mask(pick, 0, A::BITS)).to_le_bytes();
-        x[i..].iter_mut().zip(unpack(A::BITS, &changes)).for_each(|(x, change)| *x ^= change);
+        x[i..]
+            .iter_mut()
+            .zip(unpack(A::BITS, &changes))
+            .for_each(|(x, change)| *x ^= change);
     }
-    Some(x.chunks(per_byte).map(|x| x.iter().rev().fold(0, |packed, a| packed << 4 | a)).collect())
+    Some(
+        x.chunks(per_byte)
+            .map(|x| x.iter().rev().fold(0, |packed, a| packed << 4 | a))
+            .collect(),
+    )
 }

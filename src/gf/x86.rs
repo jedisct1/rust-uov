@@ -6,7 +6,12 @@ type Tables<const N: usize> = [[u8; 16]; N]; // [byte of the multiplier][element
 #[target_feature(enable = "avx2")]
 #[inline]
 fn prepare_gf16<const N: usize>(tables: &Tables<N>, elems: &[u8], out: &mut [u8]) {
-    for (elems, out) in elems.as_chunks::<32>().0.iter().zip(out.chunks_exact_mut(32 * N)) {
+    for (elems, out) in elems
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .zip(out.chunks_exact_mut(32 * N))
+    {
         let a = unsafe { _mm256_loadu_si256(elems.as_ptr().cast()) };
         let mut rows = [a; N];
         for (row, table) in rows.iter_mut().zip(tables) {
@@ -23,7 +28,11 @@ fn prepare_gf16<const N: usize>(tables: &Tables<N>, elems: &[u8], out: &mut [u8]
             }
         }
         let (first, second) = out.split_at_mut(16 * N);
-        let out = first.as_chunks_mut::<16>().0.iter_mut().zip(second.as_chunks_mut::<16>().0);
+        let out = first
+            .as_chunks_mut::<16>()
+            .0
+            .iter_mut()
+            .zip(second.as_chunks_mut::<16>().0);
         for (row, (first, second)) in rows.into_iter().zip(out) {
             unsafe {
                 _mm256_storeu2_m128i(second.as_mut_ptr().cast(), first.as_mut_ptr().cast(), row)
@@ -197,7 +206,10 @@ impl Simd for Avx2Gf16 {
 unsafe fn load_halves(p: *const u8) -> [__m256i; 2] {
     unsafe {
         let (v, low) = (_mm256_loadu_si256(p.cast()), _mm256_set1_epi8(0x0f));
-        [_mm256_and_si256(v, low), _mm256_and_si256(_mm256_srli_epi16::<4>(v), low)]
+        [
+            _mm256_and_si256(v, low),
+            _mm256_and_si256(_mm256_srli_epi16::<4>(v), low),
+        ]
     }
 }
 
@@ -222,7 +234,13 @@ impl Simd for Avx2Gf256 {
             _mm256_set1_epi64x(multiply(bits, 0x0101_0101_0101_0101 << i, 8) as i64)
         });
         let selections: [__m256i; 4] = core::array::from_fn(|bit| {
-            let select = |i: usize| if i >> bit & 1 == 1 { (bit + i / 16 * 4) as u8 } else { 0x80 };
+            let select = |i: usize| {
+                if i >> bit & 1 == 1 {
+                    (bit + i / 16 * 4) as u8
+                } else {
+                    0x80
+                }
+            };
             let selection: [u8; 32] = core::array::from_fn(select);
             unsafe { _mm256_loadu_si256(selection.as_ptr().cast()) }
         });
@@ -260,7 +278,10 @@ impl Simd for Avx2Gf256 {
     unsafe fn load_multiplier(p: *const u8) -> [__m256i; 2] {
         unsafe {
             let (lo, hi) = (_mm_loadu_si128(p.cast()), _mm_loadu_si128(p.add(16).cast()));
-            [_mm256_broadcastsi128_si256(lo), _mm256_broadcastsi128_si256(hi)]
+            [
+                _mm256_broadcastsi128_si256(lo),
+                _mm256_broadcastsi128_si256(hi),
+            ]
         }
     }
 

@@ -80,8 +80,10 @@ impl Simd for Gf16 {
     #[inline(always)]
     unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
         unsafe {
-            let all =
-                vcombine_p8(vcreate_p8(0x0706_0504_0302_0100), vcreate_p8(0x0f0e_0d0c_0b0a_0908));
+            let all = vcombine_p8(
+                vcreate_p8(0x0706_0504_0302_0100),
+                vcreate_p8(0x0f0e_0d0c_0b0a_0908),
+            );
             for (a, out) in elems.iter().zip(out.as_chunks_mut::<16>().0) {
                 let t = vreinterpretq_u8_p8(vmulq_p8(all, vld1q_dup_p8(a)));
                 let h = vshrq_n_u8(t, 4); // x^4 = x + 1
@@ -106,7 +108,12 @@ impl Simd for Gf16 {
 
     #[inline(always)]
     unsafe fn mul_add(sum: Self::Sum, v: [uint8x16_t; 2], a: uint8x16_t) -> Self::Sum {
-        unsafe { [veorq_u8(sum[0], vqtbl1q_u8(a, v[0])), veorq_u8(sum[1], vqtbl1q_u8(a, v[1]))] }
+        unsafe {
+            [
+                veorq_u8(sum[0], vqtbl1q_u8(a, v[0])),
+                veorq_u8(sum[1], vqtbl1q_u8(a, v[1])),
+            ]
+        }
     }
 
     #[inline(always)]

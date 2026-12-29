@@ -30,18 +30,26 @@ fn report<S: AsRef<[u8]>>(
     let start = Instant::now();
     sign();
     let iterations = (1.0 / start.elapsed().as_secs_f64()) as u64; // 1 second of signing
-    let options = Options { iterations, ..Default::default() };
+    let options = Options {
+        iterations,
+        ..Default::default()
+    };
     let sig = sig.as_ref();
     let sig_len = sig.len();
     let sign = bench.run(&options, sign).throughput(1).to_string();
-    let verify = bench.run(&options, || assert!(verify(sig))).throughput(1).to_string();
+    let verify = bench
+        .run(&options, || assert!(verify(sig)))
+        .throughput(1)
+        .to_string();
     println!("| {name:11} | {pk_len:>10} | {sig_len:>9} | {sign:>11} | {verify:>11} |");
 }
 
 fn uov(bench: &Bench, name: &str, params: &'static Params) {
     let (pk, sk) = params.keypair(&mut rand::rng());
     let sign = || sk.sign(MSG, &mut rand::rng()).unwrap();
-    report(bench, name, params.public_key_len(), sign, |sig| pk.verify(MSG, sig).is_ok());
+    report(bench, name, params.public_key_len(), sign, |sig| {
+        pk.verify(MSG, sig).is_ok()
+    });
 }
 
 fn fn_dsa(bench: &Bench, name: &str, logn: u32) {
@@ -51,7 +59,8 @@ fn fn_dsa(bench: &Bench, name: &str, logn: u32) {
     let pk = VerifyingKeyStandard::decode(&pk).unwrap();
     let sign = || {
         let mut sig = vec![0; signature_size(logn)];
-        sk.sign(&mut OsRng, &DOMAIN_NONE, &HASH_ID_RAW, MSG, &mut sig).unwrap();
+        sk.sign(&mut OsRng, &DOMAIN_NONE, &HASH_ID_RAW, MSG, &mut sig)
+            .unwrap();
         sig
     };
     report(bench, name, vrfy_key_size(logn), sign, |sig| {
@@ -88,8 +97,16 @@ fn main() {
     rust_crypto(bench, "ML-DSA-44", sk.expanded_key());
     let sk = p256::ecdsa::SigningKey::generate_from_rng(rng);
     rust_crypto::<p256::ecdsa::Signature>(bench, "ECDSA-P256", &sk);
-    rust_crypto(bench, "RSA-3072", &pss::SigningKey::<Sha256>::random(rng, 3072).unwrap());
-    rust_crypto(bench, "RSA-4096", &pss::SigningKey::<Sha256>::random(rng, 4096).unwrap());
+    rust_crypto(
+        bench,
+        "RSA-3072",
+        &pss::SigningKey::<Sha256>::random(rng, 3072).unwrap(),
+    );
+    rust_crypto(
+        bench,
+        "RSA-4096",
+        &pss::SigningKey::<Sha256>::random(rng, 4096).unwrap(),
+    );
 
     println!("{line}");
     uov(bench, "UOV_III", &UOV_III);

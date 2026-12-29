@@ -41,13 +41,33 @@ pub struct Params {
 }
 
 /// NIST level 1, with the smallest signatures: 96 bytes. Use this one if you're not sure.
-pub static UOV_IS: Params = Params { name: "OV(16,160,64)-classic", bits: 4, n: 160, m: 64 };
+pub static UOV_IS: Params = Params {
+    name: "OV(16,160,64)-classic",
+    bits: 4,
+    n: 160,
+    m: 64,
+};
 /// NIST level 1. Faster than [`UOV_IS`], with a smaller public key, but signatures are 135 bytes.
-pub static UOV_IP: Params = Params { name: "OV(256,119,45)-classic", bits: 8, n: 119, m: 45 };
+pub static UOV_IP: Params = Params {
+    name: "OV(256,119,45)-classic",
+    bits: 8,
+    n: 119,
+    m: 45,
+};
 /// NIST level 3. Slower, with much larger keys, so only use it if you need that level.
-pub static UOV_III: Params = Params { name: "OV(256,193,72)-classic", bits: 8, n: 193, m: 72 };
+pub static UOV_III: Params = Params {
+    name: "OV(256,193,72)-classic",
+    bits: 8,
+    n: 193,
+    m: 72,
+};
 /// NIST level 5. The slowest, with the largest keys, so only use it if you need that level.
-pub static UOV_V: Params = Params { name: "OV(256,259,96)-classic", bits: 8, n: 259, m: 96 };
+pub static UOV_V: Params = Params {
+    name: "OV(256,259,96)-classic",
+    bits: 8,
+    n: 259,
+    m: 96,
+};
 
 /// What can go wrong when you load a key, sign or verify.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +145,9 @@ pub struct SecretKey {
 
 impl fmt::Debug for SecretKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SecretKey").field("params", self.params).finish_non_exhaustive()
+        f.debug_struct("SecretKey")
+            .field("params", self.params)
+            .finish_non_exhaustive()
     }
 }
 
@@ -188,7 +210,9 @@ impl Params {
     /// Get the seed from a secure random generator such as `rand::rng()`, and keep it private: anyone who has it can sign.
     pub fn keypair_from_seed(&'static self, seed: &[u8; SEED_LEN]) -> (PublicKey, SecretKey) {
         let (v, o, mb) = (self.n - self.m, self.m, self.m * self.bits / 8);
-        let h = Shake256::default().chain(seed).finalize_boxed(PK_SEED_LEN + v * self.bits / 8 * o);
+        let h = Shake256::default()
+            .chain(seed)
+            .finalize_boxed(PK_SEED_LEN + v * self.bits / 8 * o);
         let (pk_seed, o_bytes) = h.split_first_chunk().unwrap();
         let p1_len = mb * (v * (v + 1) / 2);
         let mut pk = self.expand_p12(pk_seed);
@@ -236,7 +260,16 @@ impl Params {
                 }
             }
         }
-        (PublicKey { params: self, bytes: pk }, SecretKey { params: self, bytes: sk })
+        (
+            PublicKey {
+                params: self,
+                bytes: pk,
+            },
+            SecretKey {
+                params: self,
+                bytes: sk,
+            },
+        )
     }
 }
 
@@ -252,7 +285,13 @@ fn add_quadratic_map(
     let mut px = vec![0; n * mb];
     for (i, columns) in rows {
         let row = entries.split_off(..columns.len() * mb).unwrap();
-        x.mul_add(columns.start, columns.len(), row, &mut px[i * mb..][..mb], mb);
+        x.mul_add(
+            columns.start,
+            columns.len(),
+            row,
+            &mut px[i * mb..][..mb],
+            mb,
+        );
     }
     x.mul_add(0, n, &px, out, mb);
 }
@@ -309,7 +348,11 @@ impl PublicKey {
         h.update(salt);
         let mut digest = vec![0; p.target_len()];
         h.finalize(&mut digest);
-        if ct_codecs::verify(&y, &digest) { Ok(()) } else { Err(Error::InvalidSignature) }
+        if ct_codecs::verify(&y, &digest) {
+            Ok(())
+        } else {
+            Err(Error::InvalidSignature)
+        }
     }
 
     /// Evaluates the public map in constant time with respect to the preimage `w`.
@@ -342,7 +385,10 @@ impl SecretKey {
         if bytes.len() != params.secret_key_len() {
             return Err(Error::InvalidLength);
         }
-        Ok(Self { params, bytes: AlignedBytes::new(bytes.len(), &[bytes]) })
+        Ok(Self {
+            params,
+            bytes: AlignedBytes::new(bytes.len(), &[bytes]),
+        })
     }
 
     /// The whole key as bytes, so you can save it. Expanded keys in the `pqov` library use the same format.
@@ -364,7 +410,9 @@ impl SecretKey {
     /// It's created again from the seed every time, so call this once and keep the result.
     pub fn compressed_public_key(&self) -> Vec<u8> {
         let (pk, _) = self.params.keypair_from_seed(self.seed());
-        let pk_seed = Shake256::default().chain(self.seed()).finalize_boxed(PK_SEED_LEN);
+        let pk_seed = Shake256::default()
+            .chain(self.seed())
+            .finalize_boxed(PK_SEED_LEN);
         [&pk_seed, &pk.bytes[self.params.p12_len()..]].concat()
     }
 
@@ -435,7 +483,9 @@ impl SecretKey {
             }
             rhs.copy_from_slice(y);
             add_quadratic_map(&vinegar, v, p1, (0..v).map(|i| (i, i..v)), rhs);
-            let Some(x) = (backend.solve)(l, mb) else { continue };
+            let Some(x) = (backend.solve)(l, mb) else {
+                continue;
+            };
 
             Multipliers::new(backend, &x).mul_add(0, o, o_bytes, &mut vinegar_bytes, vb);
             return Ok([&vinegar_bytes[..], &x, suffix].concat());

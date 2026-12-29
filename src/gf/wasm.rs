@@ -43,7 +43,12 @@ impl<const BITS: usize> Simd for Simd128<BITS> {
 
     #[inline(always)]
     unsafe fn prepare(elems: &[u8], out: &mut [u8]) {
-        for (elems, out) in elems.as_chunks::<16>().0.iter().zip(out.as_chunks_mut::<512>().0) {
+        for (elems, out) in elems
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .zip(out.as_chunks_mut::<512>().0)
+        {
             let elems = unsafe { Self::load(elems.as_ptr()) };
             for (half, powers) in Self::POWERS.as_chunks::<4>().0.iter().enumerate() {
                 let mut rows = [u8x16_splat(0); 16]; // elems times every value of the half

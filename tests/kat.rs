@@ -14,7 +14,10 @@ struct Drbg {
 
 impl Drbg {
     fn new(seed: &[u8; 48]) -> Self {
-        let mut drbg = Drbg { key: [0; 32], v: [0; 16] };
+        let mut drbg = Drbg {
+            key: [0; 32],
+            v: [0; 16],
+        };
         drbg.update(seed);
         drbg
     }
@@ -27,8 +30,11 @@ impl Drbg {
     }
 
     fn update(&mut self, data: &[u8; 48]) {
-        let t: Vec<u8> =
-            (0..3).flat_map(|_| self.next_block()).zip(data).map(|(a, b)| a ^ b).collect();
+        let t: Vec<u8> = (0..3)
+            .flat_map(|_| self.next_block())
+            .zip(data)
+            .map(|(a, b)| a ^ b)
+            .collect();
         self.key.copy_from_slice(&t[..32]);
         self.v.copy_from_slice(&t[32..]);
     }
@@ -76,7 +82,10 @@ fn rsp_digests(p: &'static Params) -> [String; 2] {
         let sig = sk.sign(&msg, &mut rng).unwrap();
         pk.verify(&msg, &sig).unwrap();
         let sm = [&msg[..], &sig].concat();
-        for (rsp, pk) in rsps.iter_mut().zip([pk.as_bytes(), &sk.compressed_public_key()]) {
+        for (rsp, pk) in rsps
+            .iter_mut()
+            .zip([pk.as_bytes(), &sk.compressed_public_key()])
+        {
             rsp.update(format!(
                 "count = {count}\nseed = {}\nmlen = {}\nmsg = {}\npk = {}\nsk = {}\nsmlen = {}\nsm = {}\n\n",
                 hex(&seed),

@@ -2,10 +2,18 @@
 
 use core::hint::black_box;
 
-#[cfg(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"))]
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
 mod neon;
 #[cfg(any(
-    all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"),
+    all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    ),
     target_arch = "wasm32",
     target_arch = "x86_64"
 ))]
@@ -96,13 +104,25 @@ impl Backend {
             let has_avx2 = is_x86_feature_detected!("avx2");
             let has_gfni = has_avx2 && is_x86_feature_detected!("gfni");
             let [gfni, avx2] = if bits == 4 {
-                [backend!(x86::GfniGf16, "avx2,gfni"), backend!(x86::Avx2Gf16, "avx2")]
+                [
+                    backend!(x86::GfniGf16, "avx2,gfni"),
+                    backend!(x86::Avx2Gf16, "avx2"),
+                ]
             } else {
-                [backend!(x86::GfniGf256, "avx2,gfni"), backend!(x86::Avx2Gf256, "avx2")]
+                [
+                    backend!(x86::GfniGf256, "avx2,gfni"),
+                    backend!(x86::Avx2Gf256, "avx2"),
+                ]
             };
-            backends.chain(has_gfni.then_some(gfni)).chain(has_avx2.then_some(avx2))
+            backends
+                .chain(has_gfni.then_some(gfni))
+                .chain(has_avx2.then_some(avx2))
         };
-        #[cfg(all(target_arch = "aarch64", target_feature = "neon", target_endian = "little"))]
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "neon",
+            target_endian = "little"
+        ))]
         let backends = backends.chain([if bits == 4 {
             backend!(neon::Gf16, "neon")
         } else {
@@ -114,7 +134,11 @@ impl Backend {
         } else {
             backend!(wasm::Simd128<8>, "simd128")
         }]);
-        backends.chain([if bits == 4 { backend!(Portable<4>) } else { backend!(Portable<8>) }])
+        backends.chain([if bits == 4 {
+            backend!(Portable<4>)
+        } else {
+            backend!(Portable<8>)
+        }])
     }
 }
 
@@ -141,11 +165,19 @@ const fn nonzero(t: u64, bits: usize) -> u64 {
 /// Copies the only nonzero element to all the others.
 #[inline(always)]
 fn spread(word: u64, bits: usize) -> u64 {
-    [bits % 8, 8, 16, 32].iter().fold(black_box(word), |word, &k| word | word.rotate_left(k as u32))
+    [bits % 8, 8, 16, 32]
+        .iter()
+        .fold(black_box(word), |word, &k| {
+            word | word.rotate_left(k as u32)
+        })
 }
 
 const fn double(t: u64, bits: usize) -> u64 {
-    let poly = if bits == 4 { 0x3333_3333_3333_3333 } else { 0x1b1b_1b1b_1b1b_1b1b };
+    let poly = if bits == 4 {
+        0x3333_3333_3333_3333
+    } else {
+        0x1b1b_1b1b_1b1b_1b1b
+    };
     ((t & !TOP_BITS[bits / 8]) << 1) ^ (mask(t, bits - 1, bits) & poly)
 }
 
@@ -191,7 +223,10 @@ impl<const BITS: usize> Arithmetic for Portable<BITS> {
                 if !b_tail.is_empty() {
                     // This can be a single element, so hide it from LLVM.
                     let x = black_box(b_tail.iter().rev().fold(0, |x, &b| (x << 8) | u64::from(b)));
-                    c_tail.iter_mut().zip(mul(x).to_le_bytes()).for_each(|(c, r)| *c ^= r);
+                    c_tail
+                        .iter_mut()
+                        .zip(mul(x).to_le_bytes())
+                        .for_each(|(c, r)| *c ^= r);
                 }
             }
         }
@@ -221,7 +256,9 @@ mod tests {
                         (0..3).for_each(|i| l[i * row_len] = 0); // the first pivot is 0
                     }
                     let mut expected = l.clone();
-                    let Some(x) = (backend.solve)(&mut l, row_len) else { continue };
+                    let Some(x) = (backend.solve)(&mut l, row_len) else {
+                        continue;
+                    };
                     assert!(!singular);
                     let (matrix, right) = expected.split_at_mut(unknowns * row_len);
                     Multipliers::new(backend, &x).mul_add(0, 0, matrix, right, row_len);
@@ -242,14 +279,19 @@ mod tests {
             {
                 let [mut a, mut b, mut c] =
                     [rows * stride, inner * row_len, rows * row_len].map(|len| vec![0; len]);
-                [&mut a, &mut b, &mut c].into_iter().for_each(|bytes| rng.fill_bytes(bytes));
+                [&mut a, &mut b, &mut c]
+                    .into_iter()
+                    .for_each(|bytes| rng.fill_bytes(bytes));
                 let mut results = Backend::available(bits).map(|backend| {
                     let mut c = c.clone();
                     Multipliers::new(backend, &a).mul_add(first, stride, &b, &mut c, row_len);
                     c
                 });
                 let expected = results.next().unwrap();
-                assert!(results.all(|c| c == expected), "{bits} bits, {inner} x {row_len}");
+                assert!(
+                    results.all(|c| c == expected),
+                    "{bits} bits, {inner} x {row_len}"
+                );
             }
         }
     }
